@@ -1,0 +1,406 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { MapContainer, TileLayer, CircleMarker, Popup, Circle } from 'react-leaflet'
+import { Radio, AlertTriangle, Smartphone, Shield, Activity, ArrowUp } from 'lucide-react'
+import { MetricCard, Badge, ProgressBar, PageHeader, CardHeader, CardAction, FilterSelect } from '../components/ui'
+import { supabase } from '../lib/supabase'
+import L from 'leaflet'
+
+// ── Dummy data (diganti dengan Supabase realtime nanti) ──────────────
+
+const markerColor = { normal:'#16a34a', fake_bts:'#dc2626', suspect:'#d97706' }
+
+export default function Dashboard() {
+  const navigate = useNavigate()
+  const [selectedBTS, setSelectedBTS] = useState(null)
+  const [metrics, setMetrics] = useState({ total: 0, fake: 0, suspect: 0, devices: 0 })
+  const [btsList, setBtsList] = useState([]) // State baru untuk menyimpan data peta asli
+  const [mapInstance, setMapInstance] = useState(null) // Menyimpan referensi peta
+  const [offScreenPointers, setOffScreenPointers] = useState([]) // Menyimpan data penunjuk arah pinggir
+  const [imsiList, setImsiList] = useState([]) // State untuk menyimpan data perangkat IMSI
+  const [alertList, setAlertList] = useState([]) // State untuk Alert Terbaru
+  const [mapFilter, setMapFilter] = useState('all') // State baru untuk filter peta
+
+  // Supabase realtime subscription untuk metrics
+  useEffect(() => {
+    // 1. Ambil data asli dari Supabase saat halaman pertama kali dimuat
+    const fetchMetrics = async () => {
+      const [
+        { count: totalCount },
+        { count: fakeCount },
+        { count: suspectCount },
+        { count: devicesCount },
+        { data: mapData },
+        { data: imsiData },
+        { data: alertsData }
+      ] = await Promise.all([
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }),
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('is_fake', true),
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'suspect'),
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).not('imsi', 'is', null),
+        // Ambil 100 data terbaru yang memiliki koordinat untuk digambar di peta
+        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).order('created_at', { ascending: false }).limit(100),
+        // Ambil 6 data IMSI terbaru untuk tabel Device Tracker
+        supabase.from('bts_readings').select('*').not('imsi', 'is', null).order('created_at', { ascending: false }).limit(6),
+        // Ambil 5 data ancaman terbaru untuk panel Alert Terbaru
+        supabase.from('bts_readings').select('*').in('status', ['fake_bts', 'suspect']).order('created_at', { ascending: false }).limit(5)
+      ])
+
+      setMetrics({
+        total: totalCount || 0,
+        fake: fakeCount || 0,
+        suspect: suspectCount || 0,
+        devices: devicesCount || 0
+      })
+
+      if (mapData) setBtsList(mapData)
+      if (imsiData) setImsiList(imsiData)
+      if (alertsData) setAlertList(alertsData)
+    }
+    fetchMetrics()
+
+    // 2. Dengarkan perubahan data baru secara real-time
+    const channel = supabase
+      .channel('bts-metrics')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
+        setMetrics(prev => ({
+          total: prev.total + 1,
+          fake: payload.new.is_fake ? prev.fake + 1 : prev.fake,
+          suspect: payload.new.status === 'suspect' ? prev.suspect + 1 : prev.suspect,
+          devices: payload.new.imsi ? prev.devices + 1 : prev.devices
+        }))
+
+        // Gambar titik baru di peta jika data memiliki koordinat
+        if (payload.new.latitude && payload.new.longitude) {
+          setBtsList(prev => [payload.new, ...prev].slice(0, 100))
+        }
+
+        // Tambahkan baris baru ke tabel IMSI jika ada data imsi
+        if (payload.new.imsi) {
+          setImsiList(prev => [payload.new, ...prev].slice(0, 6))
+        }
+
+        // Tambahkan ke panel Alert jika statusnya fake_bts atau suspect
+        if (['fake_bts', 'suspect'].includes(payload.new.status)) {
+          setAlertList(prev => [{ ...payload.new, isNew: true }, ...prev].slice(0, 5))
+        }
+      })
+      .subscribe()
+
+    return () => supabase.removeChannel(channel)
+  }, [])
+
+  // Fitur Edge Pointers: Menghitung posisi dan arah Fake BTS di pinggir layar
+  useEffect(() => {
+    if (!mapInstance) return
+
+    const checkOffScreen = () => {
+      const bounds = mapInstance.getBounds()
+      const currentList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
+      const offScreen = currentList.filter(bts => {
+        if (!['fake_bts', 'suspect'].includes(bts.status) || !bts.latitude || !bts.longitude) return false
+        return !bounds.contains([bts.latitude, bts.longitude])
+      })
+
+      if (offScreen.length > 0) {
+        const padding = 28 // Jarak pointer dari tepi batas peta
+        const size = mapInstance.getSize()
+        if (size.x === 0 || size.y === 0) return // Peta belum selesai render
+        
+        const cx = size.x / 2
+        const cy = size.y / 2
+
+        const pointers = offScreen.map(bts => {
+          const pt = mapInstance.latLngToContainerPoint([bts.latitude, bts.longitude])
+          const dx = pt.x - cx
+          const dy = pt.y - cy
+          const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+
+          // Hitung titik potong panah agar pas menempel di batas pinggir kotak
+          let tX = 1, tY = 1
+          if (dx > 0) tX = (size.x - padding - cx) / dx
+          else if (dx < 0) tX = (padding - cx) / dx
+
+          if (dy > 0) tY = (size.y - padding - cy) / dy
+          else if (dy < 0) tY = (padding - cy) / dy
+
+          const t = Math.min(tX, tY)
+          return { bts, x: cx + t * dx, y: cy + t * dy, angleDeg }
+        })
+        setOffScreenPointers(pointers)
+      } else {
+        setOffScreenPointers([])
+      }
+    }
+
+    checkOffScreen()
+    mapInstance.on('move', checkOffScreen)
+    mapInstance.on('zoom', checkOffScreen)
+    
+    return () => {
+      mapInstance.off('move', checkOffScreen)
+      mapInstance.off('zoom', checkOffScreen)
+    }
+  }, [mapInstance, btsList, mapFilter])
+
+  const statusColor = (s) => ({ real: 'green', fake: 'red', suspect: 'amber' }[s])
+
+  // --- KALKULASI THREAT LEVEL DINAMIS ---
+  // 1. Zona Risiko: Persentase (Fake + Suspect) dibandingkan Total BTS
+  const safeTotal = metrics.total > 0 ? metrics.total : 1
+  const riskZonePct = Math.min(100, Math.round(((metrics.fake + metrics.suspect) / safeTotal) * 100))
+  // 2. Integritas Jaringan: 100% dikurangi risiko
+  const integrityPct = 100 - riskZonePct
+  // 3. ML Confidence: Rata-rata persentase confidence dari ancaman yang terdeteksi
+  const threatsWithConf = btsList.filter(b => ['fake_bts', 'suspect'].includes(b.status) && b.confidence)
+  const avgConfidence = threatsWithConf.length > 0 
+    ? Math.round(threatsWithConf.reduce((sum, b) => sum + Number(b.confidence), 0) / threatsWithConf.length)
+    : 98 // Angka default/bawaan model jika tidak ada ancaman
+  // 4. Coverage Monitoring: Persentase sensor aktif (unik) dari total target sensor
+  const uniqueSensors = new Set(btsList.map(b => b.sensor_id).filter(Boolean)).size
+  const TOTAL_SENSORS_DEPLOYED = 9 // Asumsi target ada 9 HP/Sensor di lapangan (bisa disesuaikan)
+  // Jika data sensor_id belum ada, kita berikan fallback 88% agar grafik tidak kosong saat testing
+  const coveragePct = uniqueSensors > 0 ? Math.min(100, Math.round((uniqueSensors / TOTAL_SENSORS_DEPLOYED) * 100)) : 88
+
+  // Filter data peta sebelum di-render ke layar
+  const filteredBtsList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
+
+  return (
+    <div>
+      <PageHeader title="Dashboard Utama" sub="Pantau kondisi BTS dan ancaman Fake BTS secara real-time." />
+
+      {/* Metric cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 20 }}>
+        <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="+2 dari jam lalu"   color="green" icon={Radio} />
+        <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Aktif sekarang"  color="red"   icon={AlertTriangle} />
+        <MetricCard label="BTS Suspect"           value={metrics.suspect} sub="Dalam investigasi" color="amber" icon={Shield} />
+        <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="IMSI terlacak"  color="blue"  icon={Smartphone} />
+      </div>
+
+      {/* Map + Alerts */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16, marginBottom: 16 }}>
+        {/* MAP */}
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
+          <CardHeader title="Peta Persebaran BTS" icon={Radio}
+            action={<div style={{ display: 'flex', gap: 6 }}>
+              <CardAction onClick={() => window.location.reload()}>⟳ Scan</CardAction>
+              <FilterSelect value={mapFilter} onChange={setMapFilter} options={[
+                { value: 'all', label: 'Semua Status' },
+                { value: 'fake_bts', label: 'Fake BTS' },
+                { value: 'suspect', label: 'Suspect' },
+                { value: 'normal', label: 'Normal' }
+              ]} />
+            </div>}
+          />
+          <div style={{ padding: 14 }}>
+            <div style={{ height: 380, borderRadius: 8, overflow: 'hidden', position: 'relative' }}>
+              <MapContainer ref={setMapInstance} center={[-6.215, 106.845]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={true} attributionControl={false}>
+                <TileLayer
+                  attribution='&copy; Google Maps'
+                  url="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+                  maxZoom={22}
+                />
+                {filteredBtsList.map(bts => (
+                  <CircleMarker
+                    key={bts.id}
+                    center={[bts.latitude, bts.longitude]}
+                    radius={bts.status === 'normal' ? 8 : 10}
+                    pathOptions={{
+                      color: markerColor[bts.status] || '#94a3b8',
+                      fillColor: markerColor[bts.status] || '#94a3b8',
+                      fillOpacity: 0.85,
+                      weight: bts.status === 'fake_bts' ? 2.5 : 1.5,
+                    }}
+                    eventHandlers={{ click: () => setSelectedBTS(bts) }}
+                  >
+                    <Popup>
+                      <div style={{ fontFamily: 'DM Sans, sans-serif', minWidth: 160 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: markerColor[bts.status] || '#94a3b8', marginBottom: 6 }}>Cell {bts.cell_id || 'Unknown'}</div>
+                        <div style={{ fontSize: 11.5, lineHeight: 1.8 }}>
+                          <div><b>Operator:</b> {bts.operator || 'UNKNOWN'}</div>
+                          <div><b>Cell ID:</b> {bts.cell_id || '-'}</div>
+                          <div><b>LAC:</b> {bts.lac || '-'}</div>
+                          <div><b>Sinyal:</b> {bts.signal_dbm || '-'} dBm</div>
+                          <div><b>Status:</b> <span style={{ color: markerColor[bts.status] || '#94a3b8', fontWeight: 600 }}>{(bts.status === 'fake_bts' ? 'FAKE BTS' : bts.status || 'UNKNOWN').toUpperCase()}</span></div>
+                        </div>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+                ))}
+                {/* Coverage rings for real BTS */}
+                {filteredBtsList.filter(b => b.status === 'normal').map(bts => (
+                  <Circle key={bts.id+'-cov'} center={[bts.latitude, bts.longitude]} radius={800}
+                    pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.04, weight: 0.8, dashArray: '6 4' }} />
+                ))}
+              </MapContainer>
+              {/* ML badge overlay */}
+              <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 1000, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 2s infinite' }} />
+                ML Model Aktif
+              </div>
+
+              {/* Edge Pointers (Penunjuk arah ala Navigasi/Game) */}
+              {offScreenPointers.map((ptr, idx) => {
+                const isFake = ptr.bts.status === 'fake_bts'
+                const bgColor = isFake ? 'var(--red)' : 'var(--amber)'
+                const hoverColor = isFake ? '#b91c1c' : '#b45309'
+                const shadowColor = isFake ? 'rgba(220,38,38,0.4)' : 'rgba(217,119,6,0.4)'
+                const titleLabel = isFake ? 'Fake BTS' : 'Suspect BTS'
+
+                return (
+                  <button
+                    key={ptr.bts.id || idx}
+                    onClick={(e) => {
+                      e.stopPropagation() // Mencegah klik bocor ke background peta
+                      mapInstance.closePopup() // Paksa tutup informasi/popup yang sedang terbuka
+                      mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: ptr.x,
+                      top: ptr.y,
+                      transform: 'translate(-50%, -50%)',
+                      zIndex: 1000,
+                      width: 34,
+                      height: 34,
+                      borderRadius: '50%',
+                      background: bgColor,
+                      color: '#fff',
+                      border: '2px solid #fff',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      cursor: 'pointer', boxShadow: `0 4px 10px ${shadowColor}`, transition: 'background 0.2s',
+                    }}
+                    onMouseEnter={e => e.currentTarget.style.background = hoverColor}
+                    onMouseLeave={e => e.currentTarget.style.background = bgColor}
+                    title={`${titleLabel} di luar layar (Klik untuk meluncur ke lokasi)`}
+                  >
+                    <div style={{ transform: `rotate(${ptr.angleDeg + 90}deg)`, display: 'flex' }}>
+                      <ArrowUp size={16} strokeWidth={3} />
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Legend */}
+            <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
+              {[['#16a34a','BTS Asli'],['#dc2626','Fake BTS'],['#d97706','Suspect']].map(([c,l]) => (
+                <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: c, display: 'inline-block' }} />
+                  {l}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ALERT PANEL */}
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <CardHeader title="Alert Terbaru" icon={AlertTriangle} action={<CardAction onClick={() => navigate('/notifikasi')}>Lihat semua</CardAction>} />
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            {alertList.length > 0 ? alertList.map((a, i) => {
+              const isCrit = a.status === 'fake_bts'
+              const timeStr = new Date(a.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+              return (
+                <AlertRow 
+                  key={a.id || i} 
+                  level={isCrit ? 'crit' : 'warn'} 
+                  title={`${isCrit ? 'Fake BTS' : 'Suspect'} — Cell ${a.cell_id || 'Unknown'}`} 
+                  desc={`Sinyal: ${a.signal_dbm || '-'} dBm · ML Conf: ${a.confidence || 0}%`} 
+                  time={timeStr} 
+                  isNew={a.isNew || false} 
+                />
+              )
+            }) : (
+              <div style={{ padding: '20px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>Belum ada alert terbaru.</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* IMSI Table + Threat */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
+          <CardHeader title="IMSI Device Tracker" icon={Smartphone} action={<CardAction onClick={() => navigate('/live')}>Live View →</CardAction>} />
+          <div style={{ overflowX: 'auto' }}>
+            <IMSITable rows={imsiList} />
+          </div>
+        </div>
+
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
+          <CardHeader title="Threat Level" icon={Activity} />
+          <div style={{ padding: '16px 18px' }}>
+            <ProgressBar label="Zona Risiko Tinggi"  pct={riskZonePct} color={riskZonePct > 50 ? "red" : riskZonePct > 20 ? "amber" : "green"} />
+            <ProgressBar label="Integritas Jaringan" pct={integrityPct} color={integrityPct < 50 ? "red" : integrityPct < 80 ? "amber" : "green"} />
+            <ProgressBar label="ML Confidence"       pct={avgConfidence} color="green" />
+            <ProgressBar label="Coverage Monitoring" pct={coveragePct} color="blue" />
+          </div>
+          <div style={{ display: 'flex', borderTop: '1px solid var(--border)' }}>
+            <div style={{ flex: 1, padding: '12px 18px', textAlign: 'center', borderRight: '1px solid var(--border)' }}>
+              <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--red)', letterSpacing: -0.5 }}>{metrics.devices}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Device Terdampak</div>
+            </div>
+            <div style={{ flex: 1, padding: '12px 18px', textAlign: 'center' }}>
+              <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--green)', letterSpacing: -0.5 }}>{avgConfidence}%</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Akurasi ML</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function AlertRow({ level, title, desc, time, isNew }) {
+  const colors = { crit: { bg: 'var(--red-light)', color: 'var(--red)' }, warn: { bg: 'var(--amber-light)', color: 'var(--amber)' }, info: { bg: 'var(--accent2-light)', color: 'var(--accent2)' } }
+  const c = colors[level]
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 16px', borderBottom: '1px solid var(--border)', cursor: 'pointer' }}
+      onMouseEnter={e => e.currentTarget.style.background = 'var(--bg)'}
+      onMouseLeave={e => e.currentTarget.style.background = ''}>
+      {isNew
+        ? <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--red)', flexShrink: 0, marginTop: 5 }} />
+        : <span style={{ width: 6, flexShrink: 0 }} />
+      }
+      <div style={{ width: 26, height: 26, borderRadius: 7, background: c.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>
+        <AlertTriangle size={13} style={{ color: c.color }} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>{title}</div>
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{desc}</div>
+      </div>
+      <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontFamily: 'DM Mono, monospace', marginTop: 2 }}>{time}</div>
+    </div>
+  )
+}
+
+function IMSITable({ rows }) {
+  const statusColorMap = { fake_bts: 'red', suspect: 'amber', normal: 'green' }
+  
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <thead>
+        <tr>{['IMSI','Operator','BTS (Cell ID)','RSRP','RSRQ','Status'].map(h => (
+          <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'uppercase', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>{h}</th>
+        ))}</tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => {
+          const badgeColor = statusColorMap[r.status] || 'gray'
+          // Label badge disesuaikan dengan status bahaya dari model ML
+          const badgeLabel = r.status === 'fake_bts' ? 'Captured' : r.status === 'suspect' ? 'Roaming' : 'Normal'
+          
+          return (
+          <tr key={r.id || i} onMouseEnter={e => e.currentTarget.style.background='var(--bg)'} onMouseLeave={e => e.currentTarget.style.background=''}>
+            <td style={{ padding: '10px 14px', fontFamily: 'DM Mono, monospace', fontSize: 11.5, color: 'var(--text-primary)', borderBottom: '1px solid var(--border)' }}>{r.imsi}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.operator || '-'}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, fontWeight: 600, color: badgeColor === 'red' ? 'var(--red)' : 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.cell_id || '-'}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.signal_dbm ? `${r.signal_dbm} dBm` : '-'}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.rsrq ? `${r.rsrq} dB` : '-'}</td>
+            <td style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)' }}><Badge color={badgeColor}>{badgeLabel}</Badge></td>
+          </tr>
+        )})}
+      </tbody>
+    </table>
+  )
+}

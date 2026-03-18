@@ -39,7 +39,7 @@ const PAGE_META = {
   '/live':         { title: 'Live Monitoring',     sub: 'Data parameter seluler real-time dari Supabase.' },
   '/riwayat':      { title: 'Riwayat Deteksi',     sub: 'Log seluruh kejadian Fake BTS yang telah terdeteksi.' },
   '/analitik':     { title: 'Analitik Sinyal',     sub: 'Analisis performa ML dan distribusi sinyal BTS.' },
-  '/laporan':      { title: 'Laporan & Export',    sub: 'Ekspor data deteksi ke CSV atau Excel.' },
+  '/laporan':      { title: 'Laporan & Export',    sub: 'Ekspor data deteksi ke CSV (Excel).' },
   '/sistem':       { title: 'Informasi Sistem',    sub: 'Status komponen dan tautan penting sistem.' },
   '/notifikasi':   { title: 'Notifikasi & Alert',  sub: 'Pemberitahuan penting aktivitas deteksi.' },
   '/personal-info':{ title: 'Personal Information',sub: 'Kelola informasi personal dan akun Anda.' },

@@ -28,7 +28,7 @@ export default function SignUp() {
   const navigate    = useNavigate()
 
   const [form, setForm] = useState({
-    fullName: '', operatorId: '', role: '',
+    fullName: '', operatorId: '', username: '',
     email: '', password: '', confirmPassword: '',
   })
   const [showPw, setShowPw]         = useState(false)
@@ -51,7 +51,7 @@ export default function SignUp() {
     const errs = {}
     if (!form.fullName.trim())           errs.fullName = 'Nama lengkap wajib diisi.'
     if (!form.operatorId.trim())         errs.operatorId = 'ID Operator wajib diisi.'
-    if (!form.role.trim())               errs.role = 'Role wajib diisi.'
+    if (!form.username.trim())           errs.username = 'Username wajib diisi.'
     if (!form.email.trim())              errs.email = 'Email wajib diisi.'
     else if (!/\S+@\S+\.\S+/.test(form.email)) errs.email = 'Format email tidak valid.'
     if (!form.password)                  errs.password = 'Password wajib diisi.'
@@ -73,7 +73,7 @@ export default function SignUp() {
       password:   form.password,
       fullName:   form.fullName,
       operatorId: form.operatorId,
-      role:       form.role,
+      username:   form.username,
     })
     setLoading(false)
 
@@ -155,13 +155,13 @@ export default function SignUp() {
               </div>
             </div>
 
-            {/* Role */}
+            {/* Username */}
             <div className={s.formGroup}>
-              <label className={s.label}>Jabatan / Role</label>
-              <input className={`${s.input} ${fieldErrors.role ? s.error : ''}`}
-                type="text" placeholder="Network Analyst"
-                value={form.role} onChange={set('role')} />
-              {fieldErrors.role && <span className={s.fieldError}>{fieldErrors.role}</span>}
+              <label className={s.label}>Username</label>
+              <input className={`${s.input} ${fieldErrors.username ? s.error : ''}`}
+                type="text" placeholder="johndoe"
+                value={form.username} onChange={set('username')} />
+              {fieldErrors.username && <span className={s.fieldError}>{fieldErrors.username}</span>}
             </div>
 
             {/* Email */}

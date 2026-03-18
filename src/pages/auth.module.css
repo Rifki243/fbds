@@ -60,13 +60,35 @@
 .logoName    { font-weight: 700; font-size: 16px; color: #1a1d23; letter-spacing: -0.3px; }
 .logoTagline { font-size: 10.5px; color: #9aa0ad; margin-top: 1px; }
 
+:global([data-theme="dark"]) .logoName {
+  color: #fff; /* Ubah warna teks logoName di mode gelap */
+}
 /* Heading */
 .heading { font-size: 21px; font-weight: 700; color: #1a1d23; letter-spacing: -0.5px; margin-bottom: 5px; }
+:global([data-theme="dark"]) .heading {
+  color: #fff; /* Ubah warna teks heading di mode gelap */
+}
 .subheading { font-size: 13px; color: #9aa0ad; margin-bottom: 28px; }
+:global([data-theme="dark"]) .subheading {
+  color: #ddd; /* Ubah warna teks subheading di mode gelap */
+}
+
+/* Footer link */
+.footerText {
+  text-align: center;
+  font-size: 13px;
+  color: #9aa0ad;
+}
+:global([data-theme="dark"]) .footerText {
+  color: #ddd; /* Ubah warna teks footer di mode gelap */
+}
 
 /* Form */
 .formGroup { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .label { font-size: 12px; font-weight: 500; color: #5c6270; }
+:global([data-theme="dark"]) .label {
+  color: #ddd; /* Ubah warna label di mode gelap */
+}
 .input {
   padding: 10px 13px;
   border: 1px solid #d0d4dc;
@@ -200,6 +222,9 @@
 .checkRow {
   display: flex; align-items: center; gap: 8px;
   font-size: 12.5px; color: #5c6270; margin-bottom: 14px;
+}
+:global([data-theme="dark"]) .checkRow {
+  color: #ddd; /* Ubah warna teks checkRow di mode gelap */
 }
 .checkRow input[type="checkbox"] { accent-color: #e63950; width: 14px; height: 14px; cursor: pointer; }
 .checkRow a { color: #e63950; font-weight: 500; }

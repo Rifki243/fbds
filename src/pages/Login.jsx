@@ -12,7 +12,7 @@ export default function Login() {
   const location   = useLocation()
   const from       = location.state?.from?.pathname || '/dashboard'
 
-  const [form, setForm]       = useState({ email: '', password: '' })
+  const [form, setForm]       = useState({ operatorId: '', password: '' })
   const [showPw, setShowPw]   = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState('')
@@ -23,17 +23,18 @@ export default function Login() {
     e.preventDefault()
     setError('')
 
-    if (!form.email)    return setError('Email wajib diisi.')
+    if (!form.operatorId) return setError('ID Operator wajib diisi.')
     if (!form.password) return setError('Password wajib diisi.')
 
     setLoading(true)
-    const { error: err } = await signIn({ email: form.email, password: form.password })
+    const { error: err } = await signIn({ operatorId: form.operatorId, password: form.password })
     setLoading(false)
 
     if (err) {
       // Terjemahkan pesan error Supabase ke Bahasa Indonesia
       const msg = {
-        'Invalid login credentials': 'Email atau password salah.',
+        'Invalid login credentials': 'ID Operator atau password salah.',
+        'User not found': 'ID Operator tidak ditemukan atau belum terdaftar.',
         'Email not confirmed':        'Email belum dikonfirmasi. Cek inbox kamu.',
         'Too many requests':          'Terlalu banyak percobaan. Coba lagi nanti.',
       }
@@ -71,16 +72,16 @@ export default function Login() {
           )}
 
           <form onSubmit={handleSubmit} noValidate>
-            {/* Email */}
+            {/* ID Operator */}
             <div className={s.formGroup}>
-              <label className={s.label}>Email</label>
+              <label className={s.label}>ID Operator</label>
               <input
                 className={s.input}
-                type="email"
-                placeholder="ahmad@kominfo.go.id"
-                value={form.email}
-                onChange={set('email')}
-                autoComplete="email"
+                type="text"
+                placeholder="OP-2024-XXXXX"
+                value={form.operatorId}
+                onChange={set('operatorId')}
+                autoComplete="username"
                 autoFocus
               />
             </div>

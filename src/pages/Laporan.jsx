@@ -93,7 +93,7 @@ export default function Laporan() {
 
   return (
     <div>
-      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV atau Excel." />
+      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
       <div style={{ display:'flex', gap:10, marginBottom:20, flexWrap:'wrap' }}>
         <FilterSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
         <FilterSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />

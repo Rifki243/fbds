@@ -279,7 +279,7 @@ export default function PersonalInfo() {
                 onChange={handlePhotoChange} 
                 style={{ display: 'none' }} 
               />
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Rasio 1:1 · Maks 1MB</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Maksimum 1MB</div>
             </div>
           </div>
 

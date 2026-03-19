@@ -1,39 +1,58 @@
 // src/pages/Laporan.jsx
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Download, Loader2, ChevronDown } from 'lucide-react'
 import { PageHeader } from '../components/ui'
 import { supabase } from '../lib/supabase'
 
 function ElegantSelect({ value, onChange, options }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setIsOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  const selectedLabel = options.find(o => o.value === value)?.label || ''
+
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
-      <select
-        value={value}
-        onChange={e => onChange(e.target.value)}
+    <div ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
+      <div
+        onClick={() => setIsOpen(!isOpen)}
         style={{
-          appearance: 'none',          /* Mematikan panah bawaan browser */
-          WebkitAppearance: 'none',
-          padding: '9px 40px 9px 16px', /* 40px di kanan untuk ruang panah yang lega */
+          padding: '9px 40px 9px 16px',
           borderRadius: '8px',
-          border: '1px solid var(--border2)',
+          border: `1px solid ${isOpen ? 'var(--accent)' : 'var(--border2)'}`,
           background: 'var(--white)',
           fontSize: '12.5px',
           fontWeight: '500',
           color: 'var(--text-primary)',
           cursor: 'pointer',
-          outline: 'none',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           transition: 'all 0.15s ease',
-          fontFamily: 'inherit',
+          userSelect: 'none',
+          minWidth: '140px'
         }}
         onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--accent)'}
-        onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border2)'}
+        onMouseLeave={e => e.currentTarget.style.borderColor = isOpen ? 'var(--accent)' : 'var(--border2)'}
       >
-        {options.map(o => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-      <ChevronDown size={14} style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }} />
+        {selectedLabel}
+      </div>
+      <ChevronDown size={14} style={{ position: 'absolute', right: '14px', top: '50%', transform: `translateY(-50%) ${isOpen ? 'rotate(180deg)' : ''}`, transition: 'transform 0.2s', pointerEvents: 'none', color: 'var(--text-muted)' }} />
+      {isOpen && (
+        <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, minWidth: '100%', background: 'var(--white)', border: '1px solid var(--border)', borderRadius: '8px', boxShadow: 'var(--shadow-md)', zIndex: 100, overflow: 'hidden', padding: '4px 0', animation: 'fadeIn 0.15s ease-out' }}>
+          {options.map(o => (
+            <div key={o.value} onClick={() => { onChange(o.value); setIsOpen(false) }}
+              style={{ padding: '8px 16px', fontSize: '12.5px', fontWeight: value === o.value ? '600' : '500', color: value === o.value ? 'var(--accent)' : 'var(--text-secondary)', background: value === o.value ? 'var(--accent-light)' : 'transparent', cursor: 'pointer', transition: 'background 0.1s', whiteSpace: 'nowrap' }}
+              onMouseEnter={e => { if (value !== o.value) e.currentTarget.style.background = 'var(--bg)' }}
+              onMouseLeave={e => { if (value !== o.value) e.currentTarget.style.background = 'transparent' }}
+            >
+              {o.label}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

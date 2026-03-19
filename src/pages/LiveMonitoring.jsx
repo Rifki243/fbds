@@ -171,7 +171,7 @@ export default function LiveMonitoring() {
       {/* Live table */}
       <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', marginBottom: 16 }}>
         <CardHeader title="Stream Data Parameter Seluler"
-          action={<span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--green)', fontWeight: 500 }}>
+          action={<span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5, fontSize: 11, color: 'var(--green)', fontWeight: 500, marginLeft: 'auto' }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 1.5s infinite' }} />
             Memperbarui otomatis
           </span>}
@@ -213,7 +213,7 @@ export default function LiveMonitoring() {
       {/* Signal chart */}
       <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
         <CardHeader title="Grafik Sinyal Real-Time"
-          action={<div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: 'var(--text-muted)' }}>
+          action={<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, fontSize: 12, color: 'var(--text-muted)', marginLeft: 'auto' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#dc2626', display: 'inline-block', borderRadius: 1 }} />Fake BTS</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#16a34a', display: 'inline-block', borderRadius: 1 }} />Real BTS</span>
           </div>}

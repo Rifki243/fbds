@@ -140,7 +140,7 @@ export default function LiveMonitoring() {
       y: { 
         grid: { color: isDark ? '#334155' : '#e2e5eb' }, 
         ticks: { color: isDark ? '#cbd5e1' : '#5c6270', font: { size: 10 }, callback: v => v + ' dBm' }, 
-        min: -105, max: -55, border: { display: false } 
+        suggestedMin: -105, suggestedMax: -55, border: { display: false } 
       }
     }
   }
@@ -161,7 +161,7 @@ export default function LiveMonitoring() {
         sub="Data parameter seluler real-time dari Supabase."
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <MetricCard label="Data Diterima / Menit" value={perMin}  sub="Paket/menit dari sensor" color="blue"  icon={Database} />
         <MetricCard label="Latensi DB"             value={latency+'ms'} sub="Supabase realtime"  color="green" icon={Activity} />
         <MetricCard label="Anomali Terdeteksi"     value={anomaly} sub="Sejak sesi ini dimulai" color="red"   icon={AlertTriangle} />

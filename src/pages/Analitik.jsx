@@ -142,7 +142,7 @@ export default function Analitik() {
     <div>
       <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi sinyal BTS terdeteksi." />
 
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:16, marginBottom:16 }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:16, marginBottom:16 }}>
         <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>
           <CardHeader title="Distribusi Deteksi" />
           <div style={{ padding:'10px 18px 18px' }}><div style={{ height:180, position:'relative' }}><Doughnut key={chartKey} data={pieData} options={baseOpts} /></div></div>

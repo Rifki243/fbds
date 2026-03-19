@@ -3,7 +3,7 @@ import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Activity, Clock, BarChart2, FileText,
   Info, Bell, Radio, ChevronDown, User, LogOut, Building2,
-  MapPin, Zap, Shield, Sun, Moon
+  MapPin, Zap, Shield, Sun, Moon, Menu
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import styles from './Layout.module.css'
@@ -56,6 +56,9 @@ export default function Layout() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light') // Menyimpan tema
   const [logoutConfirm, setLogoutConfirm] = useState(false) // State untuk modal logout
   const [isLogoutClosing, setIsLogoutClosing] = useState(false) // State animasi tutup modal
+  const [sidebarOpen, setSidebarOpen] = useState(false) // State untuk Sidebar Mobile
+  const [chipInfo, setChipInfo] = useState(null) // State popup info titik
+  const [isChipInfoClosing, setIsChipInfoClosing] = useState(false) // State animasi tutup info
   const meta = PAGE_META[location.pathname] || { title: 'FBDS', sub: '' }
 
   const fullName   = user?.user_metadata?.full_name   || user?.email?.split('@')[0] || 'Pengguna'
@@ -63,8 +66,9 @@ export default function Layout() {
   const role       = user?.user_metadata?.role        || 'Operator'
   const initials   = fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   const avatarUrl  = user?.user_metadata?.avatar_url
-  const org        = user?.user_metadata?.org         || 'Kementerian Kominfo'
-  const region     = user?.user_metadata?.region      || 'Jakarta Pusat'
+  const org        = user?.user_metadata?.org         || '—'
+  const region     = user?.user_metadata?.region      || '—'
+  const divisi     = user?.user_metadata?.divisi      || '—'
 
   const closeLogoutModal = () => {
     setIsLogoutClosing(true)
@@ -80,11 +84,24 @@ export default function Layout() {
     navigate('/login', { replace: true })
   }
 
+  const closeChipInfo = () => {
+    setIsChipInfoClosing(true)
+    setTimeout(() => {
+      setChipInfo(null)
+      setIsChipInfoClosing(false)
+    }, 200)
+  }
+
   useEffect(() => {
     const handler = (e) => { if (dropRef.current && !dropRef.current.contains(e.target)) setDropOpen(false) }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
+
+  // Tutup sidebar otomatis setiap kali pindah halaman (klik menu) di mode Mobile
+  useEffect(() => {
+    setSidebarOpen(false)
+  }, [location.pathname])
 
   // Effect untuk me-reset lencana notifikasi saat user membuka halaman Notifikasi
   useEffect(() => {
@@ -153,10 +170,20 @@ export default function Layout() {
     window.dispatchEvent(new Event('themeToggle')) // Memberitahu grafik untuk redraw
   }, [theme])
 
+  // Mengubah judul tab browser secara dinamis berdasarkan halaman yang aktif
+  useEffect(() => {
+    document.title = meta.title === 'FBDS' ? 'FBDS' : `${meta.title} | FBDS`
+  }, [meta.title])
+
   return (
     <div className={styles.app}>
+      {/* Overlay Gelap Pembungkus Mobile */}
+      <div 
+        className={`${styles.mobileOverlay} ${sidebarOpen ? styles.overlayOpen : ''}`} 
+        onClick={() => setSidebarOpen(false)}
+      />
       {/* SIDEBAR */}
-      <aside className={styles.sidebar}>
+      <aside className={`${styles.sidebar} ${sidebarOpen ? styles.sidebarOpen : ''}`}>
         {/* Logo slot */}
         <div className={styles.logoSlot}>
           <div className={styles.logoIcon}>
@@ -176,8 +203,7 @@ export default function Layout() {
             ) : (
               initials
             )}
-            <span className={styles.userAvatarStatus} />
-          </div>
+            </div>
           <div className={styles.userName}>{fullName}</div>
           <div className={styles.userId}>{operatorId}</div>
           <span className={styles.roleBadge}>{role}</span>
@@ -193,8 +219,8 @@ export default function Layout() {
             <div className={styles.userInfoRow}>
               <Zap size={13} />
               <div>
-                <span className={styles.infoLabel}>Jabatan</span>
-                <span className={styles.infoValue}>Divisi Keamanan Jaringan</span>
+                <span className={styles.infoLabel}>Divisi</span>
+                <span className={styles.infoValue}>{divisi}</span>
               </div>
             </div>
             <div className={styles.userInfoRow}>
@@ -253,13 +279,19 @@ export default function Layout() {
         {/* Topbar */}
         <header className={styles.topbar}>
           <div className={styles.topbarLeft}>
-            <div className={styles.pageTitle}>{meta.title}</div>
-            <div className={styles.pageSub}>{meta.sub}</div>
+            {/* Tombol Hamburger muncul di kiri judul khusus Mobile */}
+            <button className={styles.hamburger} onClick={() => setSidebarOpen(true)}>
+              <Menu size={20} />
+            </button>
+            <div>
+              <div className={styles.pageTitle}>{meta.title}</div>
+              <div className={styles.pageSub}>{meta.sub}</div>
+            </div>
           </div>
           <div className={styles.topbarRight}>
-            <div className={styles.sysChip}>
+            <div className={styles.sysChip} title="ML Model Aktif">
               <span className={`${styles.chipDot} ${styles.green}`} />
-              ML Model Aktif
+              <span className={styles.sysChipText}>ML Model Aktif</span>
             </div>
             
             {/* KODE LAMA (DIKOMEN): */}
@@ -270,15 +302,16 @@ export default function Layout() {
 
             {/* KODE BARU: (Menampilkan jumlah ancaman sesuai database) */}
             {threatCount > 0 && (
-              <div className={styles.sysChip}>
+              <div className={styles.sysChip} title={`${threatCount} Ancaman`}>
                 <span className={`${styles.chipDot} ${styles.red}`} />
-                {threatCount} Ancaman
+                <span className={styles.sysChipCount}>{threatCount}</span>
+                <span className={styles.sysChipText}>Ancaman</span>
               </div>
             )}
 
-            <div className={styles.sysChip}>
+            <div className={styles.sysChip} title="Supabase Sync">
               <span className={`${styles.chipDot} ${styles.amber}`} />
-              Supabase Sync
+              <span className={styles.sysChipText}>Supabase Sync</span>
             </div>
 
             {/* Tombol Toggle Theme */}
@@ -373,6 +406,31 @@ export default function Layout() {
           </div>
           {/* Menggunakan kembali animasi keyframes yang sudah ada */}
           <style>{`@keyframes fadeIn{from{opacity:0;}to{opacity:1;}} @keyframes fadeOut{from{opacity:1;}to{opacity:0;}} @keyframes modalIn{from{opacity:0;transform:scale(0.95) translateY(10px);}to{opacity:1;transform:scale(1) translateY(0);}} @keyframes modalOut{from{opacity:1;transform:scale(1) translateY(0);}to{opacity:0;transform:scale(0.95) translateY(10px);}}`}</style>
+        </div>
+      )}
+
+      {/* Modal Info Titik Status */}
+      {chipInfo && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, animation: isChipInfoClosing ? 'fadeOut 0.2s forwards' : 'fadeIn 0.2s forwards' }} onClick={closeChipInfo}>
+          <div style={{ background: 'var(--white)', padding: 24, borderRadius: 12, width: '90%', maxWidth: 360, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)', animation: isChipInfoClosing ? 'modalOut 0.2s forwards' : 'modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+              <div style={{ width: 42, height: 42, borderRadius: '50%', background: chipInfo.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <span style={{ width: 14, height: 14, borderRadius: '50%', background: chipInfo.color, display: 'inline-block' }} />
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{chipInfo.title}</div>
+            </div>
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 24 }}>
+              {chipInfo.desc}
+            </p>
+            <button 
+              onClick={closeChipInfo} 
+              style={{ width: '100%', padding: '10px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer', transition: 'background 0.15s' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'var(--border)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'var(--bg)'}
+            >
+              Mengerti
+            </button>
+          </div>
         </div>
       )}
     </div>

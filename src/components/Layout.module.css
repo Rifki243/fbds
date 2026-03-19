@@ -56,6 +56,14 @@
   border-radius: 50%;
   margin-bottom: 15px;
   border: 3px solid var(--border);
+  background: linear-gradient(135deg, #e63950, #ff6b81);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+  overflow: hidden;
 }
 
 .userName {
@@ -164,7 +172,7 @@
 .topbar {
   height: var(--topbar-h); background: var(--white); border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 24px; flex-shrink: 0; position: relative; z-index: 10;
+  padding: 0 24px; flex-shrink: 0; position: relative; z-index: 9980;
 }
 .topbarLeft { flex: 1; min-width: 0; }
 .pageTitle { font-size: 15px; font-weight: 600; color: var(--text-primary); }
@@ -176,7 +184,10 @@
   font-size: 11.5px; color: var(--text-secondary);
   background: var(--bg); border: 1px solid var(--border);
   padding: 4px 10px; border-radius: 20px;
+  transition: all 0.15s;
 }
+.sysChipText { display: block; }
+.sysChipCount { display: block; font-weight: 600; color: var(--text-primary); }
 .chipDot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .green { background: var(--green); animation: pulse-dot 2s infinite; }
 .red   { background: var(--red); animation: blink 0.8s infinite; }
@@ -231,3 +242,43 @@
 /* Content & footer */
 .content { flex: 1; overflow-y: auto; padding: 24px; }
 .footer { height: 36px; background: var(--white); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; color: var(--text-muted); }
+
+/* =========================================
+   RESPONSIVE DESIGN (MOBILE & TABLET)
+   ========================================= */
+.hamburger { display: none; background: none; border: none; cursor: pointer; color: var(--text-primary); padding: 6px; border-radius: 6px; margin-right: 10px; transition: background 0.15s; }
+.hamburger:hover { background: var(--bg); }
+.mobileOverlay { display: none; }
+
+@media (max-width: 900px) {
+  .hamburger { display: flex; align-items: center; justify-content: center; }
+  
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0;
+    z-index: 9990;
+    transform: translateX(-100%);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  
+  .sidebarOpen { transform: translateX(0); box-shadow: 4px 0 24px rgba(0,0,0,0.15); }
+  
+  .mobileOverlay {
+    display: block; position: fixed; inset: 0;
+    background: rgba(15,23,42,0.5); backdrop-filter: blur(2px);
+    z-index: 9989; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .overlayOpen { opacity: 1; pointer-events: auto; }
+  
+  /* Penyederhanaan Topbar untuk layar kecil */
+  .topbar { padding: 0 16px; }
+  .topbarLeft { display: flex; align-items: center; }
+  .topbarRight { gap: 6px; } /* Rapatkan jarak antar tombol agar muat */
+  .pageSub { display: none; } /* Sembunyikan sub-judul */
+  .sysChip { padding: 4px 8px; cursor: pointer; } /* Perkecil ukuran & jadikan tombol di HP */
+  .sysChip:active { transform: scale(0.92); opacity: 0.8; } /* Efek ditekan khusus di HP */
+  .sysChipText { display: none; } /* Sembunyikan teks panjang, sisakan titik & angka */
+  .profileName { display: none; } /* Sembunyikan nama profil, sisakan foto */
+  
+  .content { padding: 16px; } /* Kurangi jarak padding konten utama */
+}

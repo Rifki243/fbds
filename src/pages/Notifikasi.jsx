@@ -16,7 +16,7 @@ const SYSTEM_INFO = [
 ]
 
 export default function Notifikasi() {
-  const [notifs, setNotifs] = useState(SYSTEM_INFO)
+  const [notifs, setNotifs] = useState([])
 
   const formatDataToNotif = (r) => {
     const isResolved = r.incident_status === 'resolved'
@@ -57,6 +57,8 @@ export default function Notifikasi() {
       if (data) {
         const mapped = data.map(formatDataToNotif)
         setNotifs([...mapped, ...SYSTEM_INFO])
+      } else {
+        setNotifs(SYSTEM_INFO)
       }
     }
     fetchNotifs()
@@ -81,9 +83,9 @@ export default function Notifikasi() {
         title="Notifikasi & Alert"
         sub="Pemberitahuan penting terkait sistem dan aktivitas deteksi Fake BTS."
       />
-      {notifs.map((item) => (
+      {notifs.map((item, index) => (
         <div key={item.id}
-          style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '18px 20px', marginBottom: 12, cursor: 'pointer', transition: 'all 0.15s' }}
+          style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '18px 20px', marginBottom: 12, cursor: 'pointer', transition: 'box-shadow 0.15s, border-color 0.15s', animation: 'fadeSlideUp 0.35s ease-out forwards', animationDelay: `${index * 0.04}s`, opacity: 0 }}
           onMouseEnter={e => { e.currentTarget.style.boxShadow = 'var(--shadow-sm)'; e.currentTarget.style.borderColor = 'var(--border2)' }}
           onMouseLeave={e => { e.currentTarget.style.boxShadow = ''; e.currentTarget.style.borderColor = 'var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -102,6 +104,12 @@ export default function Notifikasi() {
           </div>
         </div>
       ))}
+      <style>{`
+        @keyframes fadeSlideUp {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
     </div>
   )
 }

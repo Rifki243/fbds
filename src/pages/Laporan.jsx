@@ -127,19 +127,32 @@ export default function Laporan() {
 
   return (
     <div>
-      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV atau Excel." />
+      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
         <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
         <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />
       </div>
+
+      <style>{`
+        .export-card { display: flex; align-items: center; gap: 16px; }
+        .export-info { display: flex; align-items: center; gap: 16px; flex: 1; }
+        .export-btn-wrap { display: flex; gap: 8px; flex-shrink: 0; }
+        @media (max-width: 650px) {
+          .export-card { flex-direction: column; align-items: stretch; gap: 14px; }
+          .export-btn-wrap button { width: 100%; justify-content: center; }
+        }
+      `}</style>
+
       {EXPORTS.map((ex) => (
-        <div key={ex.id} style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', padding:20, marginBottom:14, display:'flex', alignItems:'center', gap:16 }}>
-          <div style={{ width:48, height:48, borderRadius:12, background:ex.iconBg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, flexShrink:0 }}>{ex.icon}</div>
-          <div style={{ flex:1 }}>
-            <div style={{ fontSize:14, fontWeight:600, color:'var(--text-primary)', marginBottom:4 }}>{ex.title}</div>
-            <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>{ex.desc}</div>
+        <div key={ex.id} className="export-card" style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', padding:20, marginBottom:14 }}>
+          <div className="export-info">
+            <div style={{ width:48, height:48, borderRadius:12, background:ex.iconBg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, flexShrink:0 }}>{ex.icon}</div>
+            <div>
+              <div style={{ fontSize:14, fontWeight:600, color:'var(--text-primary)', marginBottom:4 }}>{ex.title}</div>
+              <div style={{ fontSize:12.5, color:'var(--text-muted)', lineHeight:1.5 }}>{ex.desc}</div>
+            </div>
           </div>
-          <div style={{ display:'flex', gap:8, flexShrink:0 }}>
+          <div className="export-btn-wrap">
             <button 
               onClick={() => handleExport(ex.id)} 
               disabled={exportingId === ex.id}

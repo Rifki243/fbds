@@ -1,8 +1,42 @@
 // src/pages/Laporan.jsx
 import { useState } from 'react'
-import { Download, Loader2 } from 'lucide-react'
-import { PageHeader, FilterSelect } from '../components/ui'
+import { Download, Loader2, ChevronDown } from 'lucide-react'
+import { PageHeader } from '../components/ui'
 import { supabase } from '../lib/supabase'
+
+function ElegantSelect({ value, onChange, options }) {
+  return (
+    <div style={{ position: 'relative', display: 'inline-block' }}>
+      <select
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        style={{
+          appearance: 'none',          /* Mematikan panah bawaan browser */
+          WebkitAppearance: 'none',
+          padding: '9px 40px 9px 16px', /* 40px di kanan untuk ruang panah yang lega */
+          borderRadius: '8px',
+          border: '1px solid var(--border2)',
+          background: 'var(--white)',
+          fontSize: '12.5px',
+          fontWeight: '500',
+          color: 'var(--text-primary)',
+          cursor: 'pointer',
+          outline: 'none',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+          transition: 'all 0.15s ease',
+          fontFamily: 'inherit',
+        }}
+        onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--accent)'}
+        onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border2)'}
+      >
+        {options.map(o => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+      <ChevronDown size={14} style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }} />
+    </div>
+  )
+}
 
 const EXPORTS = [
   { id: 'fake_bts', icon:'🛰️', iconBg:'var(--red-light)',    title:'Laporan Deteksi Fake BTS',       desc:'Data khusus menara yang terdeteksi sebagai Fake BTS atau Suspect.' },
@@ -93,10 +127,10 @@ export default function Laporan() {
 
   return (
     <div>
-      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
-      <div style={{ display:'flex', gap:10, marginBottom:20, flexWrap:'wrap' }}>
-        <FilterSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
-        <FilterSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />
+      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV atau Excel." />
+      <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+        <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
+        <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />
       </div>
       {EXPORTS.map((ex) => (
         <div key={ex.id} style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', padding:20, marginBottom:14, display:'flex', alignItems:'center', gap:16 }}>

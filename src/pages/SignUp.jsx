@@ -23,12 +23,23 @@ const STRENGTH_MAP = {
   4: { w: '100%', color: '#16a34a', label: 'Sangat Kuat' },
 }
 
+// Fungsi untuk merapikan teks menjadi Title Case (Huruf besar di awal kata)
+function formatRoleTitleCase(str) {
+  if (!str) return '';
+  return str.replace(/\w\S*/g, (txt) => {
+    const lower = txt.toLowerCase();
+    // Pengecualian untuk singkatan khusus agar tetap kapital semua
+    if (['it', 'noc', 'bts', 'rf', 'ip', 'lte', '5g', 'sqa'].includes(lower)) return lower.toUpperCase();
+    return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
+  });
+}
+
 export default function SignUp() {
   const { signUp }  = useAuth()
   const navigate    = useNavigate()
 
   const [form, setForm] = useState({
-    fullName: '', operatorId: '', username: '',
+    fullName: '', operatorId: '', role: '',
     email: '', password: '', confirmPassword: '',
   })
   const [showPw, setShowPw]         = useState(false)
@@ -51,7 +62,7 @@ export default function SignUp() {
     const errs = {}
     if (!form.fullName.trim())           errs.fullName = 'Nama lengkap wajib diisi.'
     if (!form.operatorId.trim())         errs.operatorId = 'ID Operator wajib diisi.'
-    if (!form.username.trim())           errs.username = 'Username wajib diisi.'
+    if (!form.role.trim())               errs.role = 'Jabatan wajib diisi.'
     if (!form.email.trim())              errs.email = 'Email wajib diisi.'
     else if (!/\S+@\S+\.\S+/.test(form.email)) errs.email = 'Format email tidak valid.'
     if (!form.password)                  errs.password = 'Password wajib diisi.'
@@ -73,7 +84,7 @@ export default function SignUp() {
       password:   form.password,
       fullName:   form.fullName,
       operatorId: form.operatorId,
-      username:   form.username,
+      role:       formatRoleTitleCase(form.role),
     })
     setLoading(false)
 
@@ -142,33 +153,35 @@ export default function SignUp() {
               <div className={s.formGroup}>
                 <label className={s.label}>Nama Lengkap</label>
                 <input className={`${s.input} ${fieldErrors.fullName ? s.error : ''}`}
-                  type="text" placeholder="Ahmad Fauzi"
-                  value={form.fullName} onChange={set('fullName')} />
+                  type="text" placeholder="Rifki Ardi Priadi"
+                  value={form.fullName} onChange={set('fullName')} 
+                  onBlur={() => setForm(f => ({ ...f, fullName: formatRoleTitleCase(f.fullName) }))} />
                 {fieldErrors.fullName && <span className={s.fieldError}>{fieldErrors.fullName}</span>}
               </div>
               <div className={s.formGroup}>
                 <label className={s.label}>ID Operator</label>
                 <input className={`${s.input} ${fieldErrors.operatorId ? s.error : ''}`}
-                  type="text" placeholder="OP-2024-XXXXX"
+                  type="text" placeholder="110122XXXX"
                   value={form.operatorId} onChange={set('operatorId')} />
                 {fieldErrors.operatorId && <span className={s.fieldError}>{fieldErrors.operatorId}</span>}
               </div>
             </div>
 
-            {/* Username */}
+            {/* Jabatan */}
             <div className={s.formGroup}>
-              <label className={s.label}>Username</label>
-              <input className={`${s.input} ${fieldErrors.username ? s.error : ''}`}
-                type="text" placeholder="johndoe"
-                value={form.username} onChange={set('username')} />
-              {fieldErrors.username && <span className={s.fieldError}>{fieldErrors.username}</span>}
+              <label className={s.label}>Jabatan</label>
+              <input className={`${s.input} ${fieldErrors.role ? s.error : ''}`}
+                type="text" placeholder="Network Analyst"
+                value={form.role} onChange={set('role')} 
+                onBlur={() => setForm(f => ({ ...f, role: formatRoleTitleCase(f.role) }))} />
+              {fieldErrors.role && <span className={s.fieldError}>{fieldErrors.role}</span>}
             </div>
 
             {/* Email */}
             <div className={s.formGroup}>
               <label className={s.label}>Email</label>
               <input className={`${s.input} ${fieldErrors.email ? s.error : ''}`}
-                type="email" placeholder="ahmad@kominfo.go.id"
+                type="email" placeholder="rifki@gmail.com"
                 value={form.email} onChange={set('email')} autoComplete="email" />
               {fieldErrors.email && <span className={s.fieldError}>{fieldErrors.email}</span>}
             </div>

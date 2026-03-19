@@ -5,7 +5,7 @@ import { PageHeader, CardHeader } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 
-function Field({ label, value, onChange, readOnly = false }) {
+function Field({ label, value, onChange, onBlur, readOnly = false }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
       <label style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>{label}</label>
@@ -25,10 +25,24 @@ function Field({ label, value, onChange, readOnly = false }) {
           transition: 'border-color 0.15s',
         }}
         onFocus={e => !readOnly && (e.target.style.borderColor = 'var(--accent)')}
-        onBlur={e => (e.target.style.borderColor = 'var(--border2)')}
+        onBlur={e => {
+          e.target.style.borderColor = 'var(--border2)';
+          if (onBlur) onBlur(e);
+        }}
       />
     </div>
   )
+}
+
+// Fungsi untuk merapikan teks menjadi Title Case (Huruf besar di awal kata)
+function formatTitleCase(str) {
+  if (!str) return '';
+  return str.replace(/\w\S*/g, (txt) => {
+    const lower = txt.toLowerCase();
+    // Pengecualian untuk singkatan khusus agar tetap kapital semua
+    if (['it', 'noc', 'bts', 'rf', 'ip', 'lte', '5g', 'sqa'].includes(lower)) return lower.toUpperCase();
+    return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
+  });
 }
 
 export default function PersonalInfo() {
@@ -39,7 +53,7 @@ export default function PersonalInfo() {
   const [form, setForm] = useState({
     name:     meta.full_name   || user?.email?.split('@')[0] || '',
     id:       meta.operator_id || '—',
-    role:     meta.role        || '',
+    divisi:   meta.divisi      || '',
     org:      meta.org         || '',
     email:    user?.email      || '',
     phone:    meta.phone       || '',
@@ -65,6 +79,9 @@ export default function PersonalInfo() {
   const [imgDim, setImgDim] = useState({ w: 0, h: 0 }) // Menyimpan resolusi asli foto
 
   const set = (key) => (val) => setForm(f => ({ ...f, [key]: val }))
+  const formatAndSet = (key) => () => {
+    setForm(f => ({ ...f, [key]: formatTitleCase(f[key]) }))
+  }
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0]
@@ -205,12 +222,12 @@ export default function PersonalInfo() {
       const { error: updateError } = await supabase.auth.updateUser({
         data: { 
           avatar_url: finalAvatarUrl,
-          full_name:  form.name,
-          role:       form.role,
-          org:        form.org,
+          full_name:  formatTitleCase(form.name),
+          divisi:     formatTitleCase(form.divisi),
+          org:        formatTitleCase(form.org),
           phone:      form.phone,
-          region:     form.region,
-          linkedin:   form.linkedin
+          region:     formatTitleCase(form.region),
+          linkedin:   form.linkedin,
         }
       })
       if (updateError) throw updateError
@@ -243,13 +260,13 @@ export default function PersonalInfo() {
               {avatarUrl ? (
                 <img src={avatarUrl} alt="Avatar Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
-                form.name ? form.name.charAt(0).toUpperCase() : 'A'
+              form.name ? form.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : 'A'
               )}
             </div>
             <div>
               <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{form.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                {form.id} · {form.role}
+                {form.id} · {form.divisi}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button 
@@ -279,27 +296,27 @@ export default function PersonalInfo() {
                 onChange={handlePhotoChange} 
                 style={{ display: 'none' }} 
               />
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Maksimum 1MB</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Maks. Size 1MB</div>
             </div>
           </div>
 
           {/* Form grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px' }}>
-            <Field label="Nama Lengkap" value={form.name}  onChange={set('name')} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px 20px' }}>
+            <Field label="Nama Lengkap" value={form.name}  onChange={set('name')} onBlur={formatAndSet('name')} />
             <Field label="ID Operator"  value={form.id}    readOnly />
-            <Field label="Jabatan / Role" value={form.role} onChange={set('role')} />
-            <Field label="Instansi"     value={form.org}   onChange={set('org')} />
+            <Field label="Divisi"       value={form.divisi} onChange={set('divisi')} onBlur={formatAndSet('divisi')} />
+            <Field label="Instansi"     value={form.org}   onChange={set('org')} onBlur={formatAndSet('org')} />
           </div>
 
           {/* Contact section */}
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '20px 0 12px', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
             Informasi Kontak
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px 20px' }}>
             <Field label="Email"          value={form.email}   onChange={set('email')} />
             <Field label="Telepon"        value={form.phone}   onChange={set('phone')} />
             <Field label="LinkedIn URL"   value={form.linkedin} onChange={set('linkedin')} />
-            <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} />
+              <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} onBlur={formatAndSet('region')} />
           </div>
 
           {/* Save button */}

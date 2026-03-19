@@ -25,12 +25,12 @@ export function AuthProvider({ children }) {
 
   // ── Auth actions ────────────────────────────────────────────────────────────
 
-  async function signUp({ email, password, fullName, operatorId, username }) {
+  async function signUp({ email, password, fullName, operatorId, role }) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { full_name: fullName, operator_id: operatorId, username: username, role: 'Operator' },
+        data: { full_name: fullName, operator_id: operatorId, role: role || 'Operator' },
       },
     })
     return { data, error }

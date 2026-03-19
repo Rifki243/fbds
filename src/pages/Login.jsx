@@ -78,7 +78,7 @@ export default function Login() {
               <input
                 className={s.input}
                 type="text"
-                placeholder="OP-2024-XXXXX"
+                placeholder="110122XXXX"
                 value={form.operatorId}
                 onChange={set('operatorId')}
                 autoComplete="username"

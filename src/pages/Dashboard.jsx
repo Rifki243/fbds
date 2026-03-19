@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup, Circle } from 'react-leaflet'
 import { Radio, AlertTriangle, Smartphone, Shield, Activity, ArrowUp } from 'lucide-react'
@@ -20,6 +20,8 @@ export default function Dashboard() {
   const [imsiList, setImsiList] = useState([]) // State untuk menyimpan data perangkat IMSI
   const [alertList, setAlertList] = useState([]) // State untuk Alert Terbaru
   const [mapFilter, setMapFilter] = useState('all') // State baru untuk filter peta
+  const isFlying = useRef(false) // State penanda animasi peta
+  const markerRefs = useRef({}) // Menyimpan referensi/kendali dari setiap titik marker BTS
 
   // Supabase realtime subscription untuk metrics
   useEffect(() => {
@@ -35,15 +37,15 @@ export default function Dashboard() {
         { data: alertsData }
       ] = await Promise.all([
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }),
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('is_fake', true),
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'suspect'),
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('is_fake', true).or('incident_status.neq.resolved,incident_status.is.null'),
+        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'suspect').or('incident_status.neq.resolved,incident_status.is.null'),
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).not('imsi', 'is', null),
-        // Ambil 100 data terbaru yang memiliki koordinat untuk digambar di peta
-        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).order('created_at', { ascending: false }).limit(100),
+        // Ambil 100 data terbaru untuk digambar di peta (Kecualikan yang sudah diselesaikan)
+        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(100),
         // Ambil 6 data IMSI terbaru untuk tabel Device Tracker
         supabase.from('bts_readings').select('*').not('imsi', 'is', null).order('created_at', { ascending: false }).limit(6),
-        // Ambil 5 data ancaman terbaru untuk panel Alert Terbaru
-        supabase.from('bts_readings').select('*').in('status', ['fake_bts', 'suspect']).order('created_at', { ascending: false }).limit(5)
+        // Ambil 5 data ancaman terbaru untuk panel Alert (Kecualikan yang sudah diselesaikan)
+        supabase.from('bts_readings').select('*').in('status', ['fake_bts', 'suspect']).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(5)
       ])
 
       setMetrics({
@@ -85,6 +87,10 @@ export default function Dashboard() {
           setAlertList(prev => [{ ...payload.new, isNew: true }, ...prev].slice(0, 5))
         }
       })
+      // Dengarkan perubahan data, jika ada yang ditandai Selesai, perbarui Dashboard!
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
+        if (payload.new.incident_status === 'resolved') fetchMetrics()
+      })
       .subscribe()
 
     return () => supabase.removeChannel(channel)
@@ -95,6 +101,7 @@ export default function Dashboard() {
     if (!mapInstance) return
 
     const checkOffScreen = () => {
+      if (isFlying.current) return // Jangan hitung ulang pointer saat sedang animasi meluncur otomatis
       const bounds = mapInstance.getBounds()
       const currentList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
       const offScreen = currentList.filter(bts => {
@@ -133,13 +140,20 @@ export default function Dashboard() {
       }
     }
 
+    const handleMoveEnd = () => {
+      isFlying.current = false // Animasi meluncur telah selesai
+      checkOffScreen()
+    }
+
     checkOffScreen()
     mapInstance.on('move', checkOffScreen)
     mapInstance.on('zoom', checkOffScreen)
+    mapInstance.on('moveend', handleMoveEnd)
     
     return () => {
       mapInstance.off('move', checkOffScreen)
       mapInstance.off('zoom', checkOffScreen)
+      mapInstance.off('moveend', handleMoveEnd)
     }
   }, [mapInstance, btsList, mapFilter])
 
@@ -170,15 +184,21 @@ export default function Dashboard() {
       <PageHeader title="Dashboard Utama" sub="Pantau kondisi BTS dan ancaman Fake BTS secara real-time." />
 
       {/* Metric cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="+2 dari jam lalu"   color="green" icon={Radio} />
         <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Aktif sekarang"  color="red"   icon={AlertTriangle} />
         <MetricCard label="BTS Suspect"           value={metrics.suspect} sub="Dalam investigasi" color="amber" icon={Shield} />
         <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="IMSI terlacak"  color="blue"  icon={Smartphone} />
       </div>
 
+      <style>{`
+        .dash-grid-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin-bottom: 16px; }
+        .dash-grid-bot { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
+        @media (max-width: 1024px) { .dash-grid-top, .dash-grid-bot { grid-template-columns: 1fr; } }
+      `}</style>
+
       {/* Map + Alerts */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16, marginBottom: 16 }}>
+      <div className="dash-grid-top">
         {/* MAP */}
         <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
           <CardHeader title="Peta Persebaran BTS" icon={Radio}
@@ -203,6 +223,7 @@ export default function Dashboard() {
                 {filteredBtsList.map(bts => (
                   <CircleMarker
                     key={bts.id}
+                    ref={(ref) => { if (ref) markerRefs.current[bts.id] = ref }}
                     center={[bts.latitude, bts.longitude]}
                     radius={bts.status === 'normal' ? 8 : 10}
                     pathOptions={{
@@ -234,7 +255,7 @@ export default function Dashboard() {
                 ))}
               </MapContainer>
               {/* ML badge overlay */}
-              <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 1000, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
+              <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 900, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 2s infinite' }} />
                 ML Model Aktif
               </div>
@@ -252,15 +273,22 @@ export default function Dashboard() {
                     key={ptr.bts.id || idx}
                     onClick={(e) => {
                       e.stopPropagation() // Mencegah klik bocor ke background peta
+                  isFlying.current = true // Kunci kalkulasi pointer saat animasi
                       mapInstance.closePopup() // Paksa tutup informasi/popup yang sedang terbuka
                       mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
+                      
+                      // Dengarkan secara presisi kapan animasi meluncur (flyTo) selesai
+                      mapInstance.once('moveend', () => {
+                        const targetMarker = markerRefs.current[ptr.bts.id]
+                        if (targetMarker) targetMarker.openPopup() // Buka popup otomatis
+                      })
                     }}
                     style={{
                       position: 'absolute',
                       left: ptr.x,
                       top: ptr.y,
                       transform: 'translate(-50%, -50%)',
-                      zIndex: 1000,
+                      zIndex: 900,
                       width: 34,
                       height: 34,
                       borderRadius: '50%',
@@ -319,7 +347,7 @@ export default function Dashboard() {
       </div>
 
       {/* IMSI Table + Threat */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
+      <div className="dash-grid-bot">
         <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
           <CardHeader title="IMSI Device Tracker" icon={Smartphone} action={<CardAction onClick={() => navigate('/live')}>Live View →</CardAction>} />
           <div style={{ overflowX: 'auto' }}>

@@ -147,9 +147,15 @@ export default function SignUp() {
             </div>
           )}
 
+          <style>{`
+            @media (max-width: 500px) {
+              .responsive-row { display: flex !important; flex-direction: column !important; }
+            }
+          `}</style>
+
           <form onSubmit={handleSubmit} noValidate>
             {/* Nama + ID Operator */}
-            <div className={s.formRow}>
+            <div className={`${s.formRow} responsive-row`}>
               <div className={s.formGroup}>
                 <label className={s.label}>Nama Lengkap</label>
                 <input className={`${s.input} ${fieldErrors.fullName ? s.error : ''}`}

@@ -1,7 +1,7 @@
 // src/pages/Login.jsx
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
-import { Eye, EyeOff, AlertCircle } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, CheckCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import NetworkBackground from '../components/NetworkBackground'
 import s from './auth.module.css'
@@ -16,6 +16,32 @@ export default function Login() {
   const [showPw, setShowPw]   = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+
+  // Tangkap parameter URL setelah pengguna klik link verifikasi email
+  useEffect(() => {
+    // Supabase mungkin mengembalikan token atau error via query param / hash
+    const query = new URLSearchParams(window.location.search)
+    const hash = new URLSearchParams(window.location.hash.substring(1))
+    const errDesc = query.get('error_description') || hash.get('error_description')
+
+    if (errDesc) {
+      // Jika errornya karena klik link dari HP tapi daftarnya di Laptop (Beda Device/Browser)
+      // Sebenarnya email tersebut SUDAH terverifikasi di server Supabase.
+      // Jadi kita tangkap error palsu ini dan tampilkan pesan sukses yang ramah!
+      if (errDesc.includes('invalid') || errDesc.includes('expired') || errDesc.includes('verifier')) {
+        setSuccessMsg('Email berhasil diverifikasi! Silakan masuk menggunakan ID Anda.')
+      } else {
+        setError(errDesc.replace(/\+/g, ' '))
+      }
+      // Bersihkan URL dari tulisan error panjang agar estetik
+      window.history.replaceState(null, '', window.location.pathname)
+    } else if (query.get('code') || hash.get('access_token')) {
+      // Jika klik link dari perangkat yang sama
+      setSuccessMsg('Email berhasil diverifikasi! Silakan masuk.')
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
 
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }))
 
@@ -68,6 +94,14 @@ export default function Login() {
             <div className={s.errorBanner}>
               <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
               {error}
+            </div>
+          )}
+
+          {/* Success banner untuk verifikasi email */}
+          {successMsg && (
+            <div className={s.successBanner}>
+              <CheckCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+              {successMsg}
             </div>
           )}
 

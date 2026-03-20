@@ -31,6 +31,8 @@ export function AuthProvider({ children }) {
       password,
       options: {
         data: { full_name: fullName, operator_id: operatorId, role: role || 'Operator' },
+        // Arahkan user ke halaman login secara paksa setelah klik link dari email
+        emailRedirectTo: `${window.location.origin}/login`,
       },
     })
     return { data, error }

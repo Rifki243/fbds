@@ -29,7 +29,7 @@ function formatRoleTitleCase(str) {
   return str.replace(/\w\S*/g, (txt) => {
     const lower = txt.toLowerCase();
     // Pengecualian untuk singkatan khusus agar tetap kapital semua
-    if (['it', 'noc', 'bts', 'rf', 'ip', 'lte', '5g', 'sqa'].includes(lower)) return lower.toUpperCase();
+    if (['it', 'noc', 'bts', 'rf', 'ip', 'lte', '5g', 'sqa', 'ran'].includes(lower)) return lower.toUpperCase();
     return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
   });
 }

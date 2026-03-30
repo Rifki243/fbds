@@ -63,13 +63,13 @@ const statusLabel = { active:'Active', investigating:'Investigating', resolved:'
 export default function RiwayatDeteksi() {
   const [logs, setLogs] = useState([])
   const [typeFilter, setTypeFilter] = useState('all')
-  const [timeFilter, setTimeFilter] = useState('7')
+  const [timeFilter, setTimeFilter] = useState('all')
   const [opFilter, setOpFilter]     = useState('all')
   const [resolveConfirm, setResolveConfirm] = useState(null) // Menyimpan ID data yang akan diselesaikan
   const [isClosing, setIsClosing]   = useState(false) // State untuk efek animasi keluar
 
   useEffect(() => {
-    const fetchLogs = async () => {
+    const fetchLogs = async () => { 
       const { data } = await supabase
         .from('bts_readings')
         .select('*')
@@ -118,6 +118,13 @@ export default function RiwayatDeteksi() {
 
     // Beritahu Layout.jsx (Sidebar) untuk langsung mengurangi angka detik ini juga
     window.dispatchEvent(new Event('threatResolved'))
+
+    // Simpan history Selesai ini ke LocalStorage sebagai 'Jembatan' ke halaman Notifikasi
+    if (targetLog) {
+      const recentResolved = JSON.parse(localStorage.getItem('recentResolved') || '[]')
+      recentResolved.unshift({ ...targetLog, incident_status: 'resolved', resolved_at: new Date().toISOString() })
+      localStorage.setItem('recentResolved', JSON.stringify(recentResolved.slice(0, 10))) // Simpan 10 terbaru
+    }
 
     // Update data di Supabase
     const { error } = await supabase

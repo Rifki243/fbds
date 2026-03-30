@@ -113,23 +113,27 @@ export default function Layout() {
 
   // Effect utama untuk mengambil dan mendengarkan data (Threats & Notif) dari Supabase
   useEffect(() => {
-    // 1. Ambil jumlah data awal
-    const fetchInitialCounts = async () => {
-      // A. Hitung ancaman (Fake BTS) yang statusnya BELUM 'resolved'
+    // 1. Fungsi terpisah untuk mengambil jumlah ancaman
+    const fetchThreats = async () => {
       const { data } = await supabase.from('bts_readings').select('incident_status').eq('is_fake', true)
       if (data) {
         const activeCount = data.filter(d => d.incident_status !== 'resolved').length
         setThreatCount(activeCount)
       }
+    }
 
-      // B. Hitung notifikasi baru sejak terakhir kali user membuka halaman /notifikasi
+    // 2. Fungsi terpisah untuk mengambil jumlah notifikasi baru
+    const fetchNotifs = async () => {
       if (window.location.pathname !== '/notifikasi') {
         const lastCheck = localStorage.getItem('lastNotifCheck') || new Date(Date.now() - 86400000).toISOString()
         const { count } = await supabase.from('bts_readings').select('*', { count: 'exact', head: true }).in('status', ['fake_bts', 'suspect']).gt('created_at', lastCheck)
         if (count !== null) setNotifCount(count)
       }
     }
-    fetchInitialCounts()
+    
+    // Panggil saat pertama dimuat
+    fetchThreats()
+    fetchNotifs()
 
     // 2. Dengarkan data baru yang masuk secara real-time
     const channel = supabase.channel('layout-threats')
@@ -147,13 +151,19 @@ export default function Layout() {
         }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
-        fetchInitialCounts()
+        // Hanya perbarui hitungan ancaman agar state notifCount optimistik tidak ter-reset!
+        fetchThreats()
       })
       .subscribe()
 
     // 4. Dengarkan event lokal (Optimistic UI) dari halaman Riwayat agar Sidebar merespon instan (0 detik)
     const handleLocalResolve = () => {
       setThreatCount(prev => Math.max(0, prev - 1))
+      
+      // Tambahkan angka lencana notifikasi secara real-time di sidebar
+      if (window.location.pathname !== '/notifikasi') {
+        setNotifCount(prev => prev + 1)
+      }
     }
     window.addEventListener('threatResolved', handleLocalResolve)
 

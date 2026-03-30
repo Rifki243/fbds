@@ -100,7 +100,7 @@ const downloadCSV = (data, filename) => {
 }
 
 export default function Laporan() {
-  const [timeFilter, setTimeFilter] = useState('7')
+  const [timeFilter, setTimeFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
   const [exportingId, setExportingId] = useState(null)
 

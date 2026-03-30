@@ -5,12 +5,13 @@ import { PageHeader, CardHeader } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 
-function Field({ label, value, onChange, onBlur, readOnly = false }) {
+function Field({ label, value, onChange, onBlur, readOnly = false, placeholder }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
       <label style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>{label}</label>
       <input
         value={value}
+        placeholder={placeholder}
         onChange={e => onChange && onChange(e.target.value)}
         readOnly={readOnly}
         style={{
@@ -24,9 +25,13 @@ function Field({ label, value, onChange, onBlur, readOnly = false }) {
           outline: 'none',
           transition: 'border-color 0.15s',
         }}
-        onFocus={e => !readOnly && (e.target.style.borderColor = 'var(--accent)')}
+        onFocus={e => {
+          if (!readOnly) e.target.style.borderColor = 'var(--accent)';
+          if (placeholder) e.target.placeholder = ''; // Hilangkan placeholder saat di-klik
+        }}
         onBlur={e => {
           e.target.style.borderColor = 'var(--border2)';
+          if (placeholder) e.target.placeholder = placeholder; // Munculkan kembali jika kosong
           if (onBlur) onBlur(e);
         }}
       />
@@ -266,7 +271,7 @@ export default function PersonalInfo() {
             <div>
               <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{form.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                {form.id} · {form.divisi}
+                {form.id} · {form.divisi || '—'}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button 
@@ -304,8 +309,8 @@ export default function PersonalInfo() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px 20px' }}>
             <Field label="Nama Lengkap" value={form.name}  onChange={set('name')} onBlur={formatAndSet('name')} />
             <Field label="ID Operator"  value={form.id}    readOnly />
-            <Field label="Divisi"       value={form.divisi} onChange={set('divisi')} onBlur={formatAndSet('divisi')} />
-            <Field label="Instansi"     value={form.org}   onChange={set('org')} onBlur={formatAndSet('org')} />
+            <Field label="Divisi"       value={form.divisi} onChange={set('divisi')} onBlur={formatAndSet('divisi')} placeholder="—" />
+            <Field label="Instansi"     value={form.org}   onChange={set('org')} onBlur={formatAndSet('org')} placeholder="—" />
           </div>
 
           {/* Contact section */}
@@ -316,7 +321,7 @@ export default function PersonalInfo() {
             <Field label="Email"          value={form.email}   onChange={set('email')} />
             <Field label="Telepon"        value={form.phone}   onChange={set('phone')} />
             <Field label="LinkedIn URL"   value={form.linkedin} onChange={set('linkedin')} />
-              <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} onBlur={formatAndSet('region')} />
+            <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} onBlur={formatAndSet('region')} placeholder="—" />
           </div>
 
           {/* Save button */}

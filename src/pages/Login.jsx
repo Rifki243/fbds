@@ -48,6 +48,7 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    setSuccessMsg('') // Tambahkan ini untuk menghilangkan pesan sukses saat form dikirim
 
     if (!form.operatorId) return setError('ID Operator wajib diisi.')
     if (!form.password) return setError('Password wajib diisi.')

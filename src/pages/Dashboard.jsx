@@ -16,11 +16,9 @@ export default function Dashboard() {
   const [metrics, setMetrics] = useState({ total: 0, fake: 0, suspect: 0, devices: 0 })
   const [btsList, setBtsList] = useState([]) // State baru untuk menyimpan data peta asli
   const [mapInstance, setMapInstance] = useState(null) // Menyimpan referensi peta
-  const [offScreenPointers, setOffScreenPointers] = useState([]) // Menyimpan data penunjuk arah pinggir
   const [imsiList, setImsiList] = useState([]) // State untuk menyimpan data perangkat IMSI
   const [alertList, setAlertList] = useState([]) // State untuk Alert Terbaru
   const [mapFilter, setMapFilter] = useState('all') // State baru untuk filter peta
-  const isFlying = useRef(false) // State penanda animasi peta
   const markerRefs = useRef({}) // Menyimpan referensi/kendali dari setiap titik marker BTS
 
   // Supabase realtime subscription untuk metrics
@@ -96,67 +94,6 @@ export default function Dashboard() {
     return () => supabase.removeChannel(channel)
   }, [])
 
-  // Fitur Edge Pointers: Menghitung posisi dan arah Fake BTS di pinggir layar
-  useEffect(() => {
-    if (!mapInstance) return
-
-    const checkOffScreen = () => {
-      if (isFlying.current) return // Jangan hitung ulang pointer saat sedang animasi meluncur otomatis
-      const bounds = mapInstance.getBounds()
-      const currentList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
-      const offScreen = currentList.filter(bts => {
-        if (!['fake_bts', 'suspect'].includes(bts.status) || !bts.latitude || !bts.longitude) return false
-        return !bounds.contains([bts.latitude, bts.longitude])
-      })
-
-      if (offScreen.length > 0) {
-        const padding = 28 // Jarak pointer dari tepi batas peta
-        const size = mapInstance.getSize()
-        if (size.x === 0 || size.y === 0) return // Peta belum selesai render
-        
-        const cx = size.x / 2
-        const cy = size.y / 2
-
-        const pointers = offScreen.map(bts => {
-          const pt = mapInstance.latLngToContainerPoint([bts.latitude, bts.longitude])
-          const dx = pt.x - cx
-          const dy = pt.y - cy
-          const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
-
-          // Hitung titik potong panah agar pas menempel di batas pinggir kotak
-          let tX = 1, tY = 1
-          if (dx > 0) tX = (size.x - padding - cx) / dx
-          else if (dx < 0) tX = (padding - cx) / dx
-
-          if (dy > 0) tY = (size.y - padding - cy) / dy
-          else if (dy < 0) tY = (padding - cy) / dy
-
-          const t = Math.min(tX, tY)
-          return { bts, x: cx + t * dx, y: cy + t * dy, angleDeg }
-        })
-        setOffScreenPointers(pointers)
-      } else {
-        setOffScreenPointers([])
-      }
-    }
-
-    const handleMoveEnd = () => {
-      isFlying.current = false // Animasi meluncur telah selesai
-      checkOffScreen()
-    }
-
-    checkOffScreen()
-    mapInstance.on('move', checkOffScreen)
-    mapInstance.on('zoom', checkOffScreen)
-    mapInstance.on('moveend', handleMoveEnd)
-    
-    return () => {
-      mapInstance.off('move', checkOffScreen)
-      mapInstance.off('zoom', checkOffScreen)
-      mapInstance.off('moveend', handleMoveEnd)
-    }
-  }, [mapInstance, btsList, mapFilter])
-
   const statusColor = (s) => ({ real: 'green', fake: 'red', suspect: 'amber' }[s])
 
   // --- KALKULASI THREAT LEVEL DINAMIS ---
@@ -195,6 +132,12 @@ export default function Dashboard() {
         .dash-grid-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin-bottom: 16px; }
         .dash-grid-bot { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
         @media (max-width: 1024px) { .dash-grid-top, .dash-grid-bot { grid-template-columns: 1fr; } }
+
+        /* Membuat popup info tembus kursor (drag map) tanpa mentok */
+        .popup-tembus { pointer-events: none !important; }
+        .popup-tembus .leaflet-popup-content-wrapper,
+        .popup-tembus .leaflet-popup-tip { pointer-events: none !important; background: rgba(255,255,255,0.92); backdrop-filter: blur(4px); }
+        .popup-tembus .leaflet-popup-close-button { pointer-events: auto !important; }
       `}</style>
 
       {/* Map + Alerts */}
@@ -234,7 +177,7 @@ export default function Dashboard() {
                     }}
                     eventHandlers={{ click: () => setSelectedBTS(bts) }}
                   >
-                    <Popup>
+                    <Popup autoPan={false} className="popup-tembus">
                       <div style={{ fontFamily: 'DM Sans, sans-serif', minWidth: 160 }}>
                         <div style={{ fontWeight: 700, fontSize: 13, color: markerColor[bts.status] || '#94a3b8', marginBottom: 6 }}>Cell {bts.cell_id || 'Unknown'}</div>
                         <div style={{ fontSize: 11.5, lineHeight: 1.8 }}>
@@ -260,54 +203,8 @@ export default function Dashboard() {
                 ML Model Aktif
               </div>
 
-              {/* Edge Pointers (Penunjuk arah ala Navigasi/Game) */}
-              {offScreenPointers.map((ptr, idx) => {
-                const isFake = ptr.bts.status === 'fake_bts'
-                const bgColor = isFake ? 'var(--red)' : 'var(--amber)'
-                const hoverColor = isFake ? '#b91c1c' : '#b45309'
-                const shadowColor = isFake ? 'rgba(220,38,38,0.4)' : 'rgba(217,119,6,0.4)'
-                const titleLabel = isFake ? 'Fake BTS' : 'Suspect BTS'
-
-                return (
-                  <button
-                    key={ptr.bts.id || idx}
-                    onClick={(e) => {
-                      e.stopPropagation() // Mencegah klik bocor ke background peta
-                  isFlying.current = true // Kunci kalkulasi pointer saat animasi
-                      mapInstance.closePopup() // Paksa tutup informasi/popup yang sedang terbuka
-                      mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
-                      
-                      // Dengarkan secara presisi kapan animasi meluncur (flyTo) selesai
-                      mapInstance.once('moveend', () => {
-                        const targetMarker = markerRefs.current[ptr.bts.id]
-                        if (targetMarker) targetMarker.openPopup() // Buka popup otomatis
-                      })
-                    }}
-                    style={{
-                      position: 'absolute',
-                      left: ptr.x,
-                      top: ptr.y,
-                      transform: 'translate(-50%, -50%)',
-                      zIndex: 900,
-                      width: 34,
-                      height: 34,
-                      borderRadius: '50%',
-                      background: bgColor,
-                      color: '#fff',
-                      border: '2px solid #fff',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      cursor: 'pointer', boxShadow: `0 4px 10px ${shadowColor}`, transition: 'background 0.2s',
-                    }}
-                    onMouseEnter={e => e.currentTarget.style.background = hoverColor}
-                    onMouseLeave={e => e.currentTarget.style.background = bgColor}
-                    title={`${titleLabel} di luar layar (Klik untuk meluncur ke lokasi)`}
-                  >
-                    <div style={{ transform: `rotate(${ptr.angleDeg + 90}deg)`, display: 'flex' }}>
-                      <ArrowUp size={16} strokeWidth={3} />
-                    </div>
-                  </button>
-                )
-              })}
+              {/* Edge Pointers Component (Diisolasi agar titik peta tidak bergetar saat animasi) */}
+              <EdgePointers mapInstance={mapInstance} btsList={btsList} mapFilter={mapFilter} markerRefs={markerRefs} />
             </div>
 
             {/* Legend */}
@@ -430,5 +327,85 @@ function IMSITable({ rows }) {
         )})}
       </tbody>
     </table>
+  )
+}
+
+function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs }) {
+  const [pointers, setPointers] = useState([])
+
+  useEffect(() => {
+    if (!mapInstance) return
+
+    let animationFrame // Menggunakan requestAnimationFrame agar 10x lebih mulus
+    const checkOffScreen = () => {
+      if (animationFrame) cancelAnimationFrame(animationFrame)
+      animationFrame = requestAnimationFrame(() => {
+        const bounds = mapInstance.getBounds()
+        const currentList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
+        const offScreen = currentList.filter(bts => {
+          if (!['fake_bts', 'suspect'].includes(bts.status) || !bts.latitude || !bts.longitude) return false
+          return !bounds.contains([bts.latitude, bts.longitude])
+        })
+
+        if (offScreen.length > 0) {
+          const padding = 28
+          const size = mapInstance.getSize()
+          if (size.x === 0 || size.y === 0) return
+          const cx = size.x / 2; const cy = size.y / 2
+
+          const newPointers = offScreen.map(bts => {
+            const pt = mapInstance.latLngToContainerPoint([bts.latitude, bts.longitude])
+            const dx = pt.x - cx; const dy = pt.y - cy
+            const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+            let tX = 1, tY = 1
+            if (dx > 0) tX = (size.x - padding - cx) / dx; else if (dx < 0) tX = (padding - cx) / dx
+            if (dy > 0) tY = (size.y - padding - cy) / dy; else if (dy < 0) tY = (padding - cy) / dy
+            return { bts, x: cx + Math.min(tX, tY) * dx, y: cy + Math.min(tX, tY) * dy, angleDeg }
+          })
+          setPointers(newPointers)
+        } else {
+          setPointers([])
+        }
+      })
+    }
+
+    checkOffScreen()
+    mapInstance.on('move', checkOffScreen)
+    mapInstance.on('zoom', checkOffScreen)
+    mapInstance.on('moveend', checkOffScreen)
+    return () => {
+      if (animationFrame) cancelAnimationFrame(animationFrame)
+      mapInstance.off('move', checkOffScreen)
+      mapInstance.off('zoom', checkOffScreen)
+      mapInstance.off('moveend', checkOffScreen)
+    }
+  }, [mapInstance, btsList, mapFilter])
+
+  return (
+    <>
+      {pointers.map((ptr, idx) => {
+        const isFake = ptr.bts.status === 'fake_bts'
+        return (
+          <button
+            key={ptr.bts.id || idx}
+            onClick={(e) => {
+              e.stopPropagation()
+              mapInstance.closePopup()
+              mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
+              mapInstance.once('moveend', () => {
+                const targetMarker = markerRefs.current[ptr.bts.id]
+                if (targetMarker) targetMarker.openPopup()
+              })
+            }}
+            style={{ position: 'absolute', left: ptr.x, top: ptr.y, transform: 'translate(-50%, -50%)', zIndex: 900, width: 34, height: 34, borderRadius: '50%', background: isFake ? 'var(--red)' : 'var(--amber)', color: '#fff', border: '2px solid #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: `0 4px 10px ${isFake ? 'rgba(220,38,38,0.4)' : 'rgba(217,119,6,0.4)'}`, transition: 'background 0.2s' }}
+            onMouseEnter={e => e.currentTarget.style.background = isFake ? '#b91c1c' : '#b45309'}
+            onMouseLeave={e => e.currentTarget.style.background = isFake ? 'var(--red)' : 'var(--amber)'}
+            title={`${isFake ? 'Fake BTS' : 'Suspect BTS'} di luar layar`}
+          >
+            <div style={{ transform: `rotate(${ptr.angleDeg + 90}deg)`, display: 'flex' }}><ArrowUp size={16} strokeWidth={3} /></div>
+          </button>
+        )
+      })}
+    </>
   )
 }

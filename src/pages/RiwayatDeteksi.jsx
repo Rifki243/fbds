@@ -185,10 +185,10 @@ export default function RiwayatDeteksi() {
         ]} />
       </div>
       <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>
-        <div style={{ overflowX:'auto' }}>
+        <div style={{ overflowX:'auto', maxHeight: '65vh', overflowY: 'auto' }}>
           <table style={{ width:'100%', borderCollapse:'collapse' }}>
             <thead><tr>{['ID Kejadian','Tanggal & Waktu','Tipe','Lokasi (Lat, Lng)','Cell ID','LAC','Operator','IMSI Terdampak','ML Conf.','Status', 'Aksi'].map(h=>(
-              <th key={h} style={{ padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:600, color:'var(--text-muted)', letterSpacing:0.4, textTransform:'uppercase', background:'var(--bg)', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}>{h}</th>
+              <th key={h} style={{ position: 'sticky', top: 0, zIndex: 10, padding:'10px 14px', textAlign:'left', fontSize:11, fontWeight:600, color:'var(--text-muted)', letterSpacing:0.4, textTransform:'uppercase', background:'var(--bg)', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}>{h}</th>
             ))}</tr></thead>
             <tbody>
               {filtered.length > 0 ? filtered.map((r, index) => {

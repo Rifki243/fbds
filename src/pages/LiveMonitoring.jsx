@@ -22,6 +22,7 @@ export default function LiveMonitoring() {
   // Chart data
   const chartLabels = useRef(Array(MAX_CHART_POINTS).fill(''))
   const fakeData    = useRef(Array(MAX_CHART_POINTS).fill(null))
+  const suspectData = useRef(Array(MAX_CHART_POINTS).fill(null))
   const realData    = useRef(Array(MAX_CHART_POINTS).fill(null))
   const [chartKey, setChartKey] = useState(0)
 
@@ -36,9 +37,11 @@ export default function LiveMonitoring() {
     // Update Chart Arrays
     chartLabels.current.push(ts)
     chartLabels.current.shift()
-    fakeData.current.push(record.is_fake ? record.signal_dbm : null)
+    fakeData.current.push(record.status === 'fake_bts' ? record.rsrp : null)
     fakeData.current.shift()
-    realData.current.push(!record.is_fake ? record.signal_dbm : null)
+    suspectData.current.push(record.status === 'suspect' ? record.rsrp : null)
+    suspectData.current.shift()
+    realData.current.push((record.status === 'normal' || (!record.is_fake && record.status !== 'suspect')) ? record.rsrp : null)
     realData.current.shift()
     setChartKey(k => k + 1)
 
@@ -71,14 +74,16 @@ export default function LiveMonitoring() {
       if (chartDataDB) {
         const reversed = [...chartDataDB].reverse()
         const labels = reversed.map(r => new Date(r.created_at).toLocaleTimeString('id-ID'))
-        const fData = reversed.map(r => r.is_fake ? r.signal_dbm : null)
-        const rData = reversed.map(r => !r.is_fake ? r.signal_dbm : null)
+        const fData = reversed.map(r => r.status === 'fake_bts' ? r.rsrp : null)
+        const sData = reversed.map(r => r.status === 'suspect' ? r.rsrp : null)
+        const rData = reversed.map(r => (r.status === 'normal' || (!r.is_fake && r.status !== 'suspect')) ? r.rsrp : null)
 
         // Isi sisa slot kosong agar grafik tetap memenuhi layar
-        while (labels.length < MAX_CHART_POINTS) { labels.unshift(''); fData.unshift(null); rData.unshift(null); }
+        while (labels.length < MAX_CHART_POINTS) { labels.unshift(''); fData.unshift(null); sData.unshift(null); rData.unshift(null); }
         
         chartLabels.current = labels
         fakeData.current = fData
+        suspectData.current = sData
         realData.current = rData
         setChartKey(k => k + 1)
       }
@@ -129,6 +134,7 @@ export default function LiveMonitoring() {
     labels: chartLabels.current,
     datasets: [
       { label: 'Fake BTS', data: [...fakeData.current], borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,0.07)', borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#dc2626', tension: 0.4, fill: true, spanGaps: true },
+      { label: 'Suspect',  data: [...suspectData.current], borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,0.07)', borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#d97706', tension: 0.4, fill: true, spanGaps: true },
       { label: 'Real BTS', data: [...realData.current], borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,0.07)',  borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#16a34a', tension: 0.4, fill: true, spanGaps: true },
     ]
   }
@@ -185,7 +191,7 @@ export default function LiveMonitoring() {
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr>{['Waktu','Cell ID','LAC','MCC','MNC','Sinyal','Frekuensi','Operator','ML Prediksi','Confidence','Status'].map(h => (
+              <tr>{['Waktu','Cell ID','LAC','MCC','MNC','RSRP (Sinyal)','RSRQ','Frekuensi','Operator','ML Prediksi','Confidence','Status'].map(h => (
                 <th key={h} style={{ padding: '9px 12px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'uppercase', background: 'var(--bg)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{h}</th>
               ))}</tr>
             </thead>
@@ -198,15 +204,16 @@ export default function LiveMonitoring() {
                     onMouseEnter={e => e.currentTarget.style.background='var(--bg)'}
                     onMouseLeave={e => e.currentTarget.style.background=''}>
                     <td style={{ padding: '9px 12px', fontFamily: 'DM Mono, monospace', fontSize: 10.5, color: 'var(--text-primary)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.ts}</td>
-                    <td style={{ padding: '9px 12px', fontFamily: 'DM Mono, monospace', fontSize: 11, color: 'var(--text-primary)', borderBottom: '1px solid var(--border)' }}>{r.cell_id || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.lac || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.mcc || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.mnc || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.signal_dbm ? `${r.signal_dbm} dBm` : '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.frequency ? `${r.frequency} MHz` : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontFamily: 'DM Mono, monospace', fontSize: 11, color: 'var(--text-primary)', borderBottom: '1px solid var(--border)' }}>{r.cell_id != null && r.cell_id !== '' ? r.cell_id : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.lac != null && r.lac !== '' ? r.lac : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.mcc != null && r.mcc !== '' ? r.mcc : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.mnc != null && r.mnc !== '' ? r.mnc : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.rsrp != null && r.rsrp !== '' ? `${r.rsrp} dBm` : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.rsrq != null && r.rsrq !== '' ? `${r.rsrq} dB` : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.frekuensi != null && r.frekuensi !== '' ? `${r.frekuensi} MHz` : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.operator || '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 500, color: sigColor, borderBottom: '1px solid var(--border)' }}>{r.is_fake ? 'Fake BTS' : r.status === 'suspect' ? 'Suspect' : 'Asli'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.confidence ? `${Number(r.confidence).toFixed(1)}%` : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.confidence != null && r.confidence !== '' ? `${Number(r.confidence).toFixed(1)}%` : '-'}</td>
                     <td style={{ padding: '9px 12px', borderBottom: '1px solid var(--border)' }}><Badge color={sc}>{statusLabel[r.status] || r.status || 'Unknown'}</Badge></td>
                   </tr>
                 )
@@ -221,6 +228,7 @@ export default function LiveMonitoring() {
         <CardHeader title="Grafik Sinyal Real-Time"
           action={<div className="live-action-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, fontSize: 12, color: 'var(--text-muted)', marginLeft: 'auto' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#dc2626', display: 'inline-block', borderRadius: 1 }} />Fake BTS</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#d97706', display: 'inline-block', borderRadius: 1 }} />Suspect</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#16a34a', display: 'inline-block', borderRadius: 1 }} />Real BTS</span>
           </div>}
         />

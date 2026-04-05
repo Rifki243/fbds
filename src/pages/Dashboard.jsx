@@ -184,7 +184,7 @@ export default function Dashboard() {
                           <div><b>Operator:</b> {bts.operator || 'UNKNOWN'}</div>
                           <div><b>Cell ID:</b> {bts.cell_id || '-'}</div>
                           <div><b>LAC:</b> {bts.lac || '-'}</div>
-                          <div><b>Sinyal:</b> {bts.signal_dbm || '-'} dBm</div>
+                          <div><b>Sinyal:</b> {bts.signal_dbm != null && bts.signal_dbm !== '' ? bts.signal_dbm : '-'} dBm</div>
                           <div><b>Status:</b> <span style={{ color: markerColor[bts.status] || '#94a3b8', fontWeight: 600 }}>{(bts.status === 'fake_bts' ? 'FAKE BTS' : bts.status || 'UNKNOWN').toUpperCase()}</span></div>
                         </div>
                       </div>
@@ -231,7 +231,7 @@ export default function Dashboard() {
                   key={a.id || i} 
                   level={isCrit ? 'crit' : 'warn'} 
                   title={`${isCrit ? 'Fake BTS' : 'Suspect'} — Cell ${a.cell_id || 'Unknown'}`} 
-                  desc={`Sinyal: ${a.signal_dbm || '-'} dBm · ML Conf: ${a.confidence || 0}%`} 
+                  desc={`Sinyal: ${a.signal_dbm != null && a.signal_dbm !== '' ? a.signal_dbm : '-'} dBm · ML Conf: ${a.confidence != null && a.confidence !== '' ? a.confidence : 0}%`} 
                   time={timeStr} 
                   isNew={a.isNew || false} 
                 />
@@ -305,8 +305,8 @@ function IMSITable({ rows }) {
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
-        <tr>{['IMSI','Operator','BTS (Cell ID)','RSRP','RSRQ','Status'].map(h => (
-          <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'uppercase', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>{h}</th>
+        <tr>{['IMSI','Operator','BTS (Cell ID)','RSRP (dBm)','RSRQ (dB)','Status'].map(h => (
+          <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'normal', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>{h}</th>
         ))}</tr>
       </thead>
       <tbody>
@@ -320,8 +320,8 @@ function IMSITable({ rows }) {
             <td style={{ padding: '10px 14px', fontFamily: 'DM Mono, monospace', fontSize: 11.5, color: 'var(--text-primary)', borderBottom: '1px solid var(--border)' }}>{r.imsi}</td>
             <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.operator || '-'}</td>
             <td style={{ padding: '10px 14px', fontSize: 12.5, fontWeight: 600, color: badgeColor === 'red' ? 'var(--red)' : 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.cell_id || '-'}</td>
-            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.signal_dbm ? `${r.signal_dbm} dBm` : '-'}</td>
-            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.rsrq ? `${r.rsrq} dB` : '-'}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.rsrp != null && r.rsrp !== '' ? `${r.rsrp}` : '-'}</td>
+            <td style={{ padding: '10px 14px', fontSize: 12.5, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.rsrq ? `${r.rsrq}` : '-'}</td>
             <td style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)' }}><Badge color={badgeColor}>{badgeLabel}</Badge></td>
           </tr>
         )})}

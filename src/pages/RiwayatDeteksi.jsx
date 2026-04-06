@@ -75,9 +75,9 @@ const generatePDF = async (record) => {
   const doc = new jsPDF()
   
   // 1. Tambahkan Watermark Teks di Background (Diagonal) - TETAP
-  doc.setFontSize(55)
+  doc.setFontSize(85)
   doc.setTextColor(240, 244, 248) 
-  doc.text('FBDS CONFIDENTIAL', 55, 190, { angle: 45 })
+  doc.text('FBDS CONFIDENTIAL', 33, 282, { angle: 56 })
 
   // Header Laporan - TETAP
   doc.setFontSize(18)

@@ -9,15 +9,18 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true) // true saat cek session awal
 
   useEffect(() => {
-    // Ambil session yang sudah ada (refresh halaman)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
+    // 1. Cek sesi awal dengan validasi ke server.
+    // getUser() akan membaca dari localStorage DAN memverifikasinya.
+    // Jika user sudah dihapus, ini akan langsung mengembalikan user null.
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      setUser(user)
       setLoading(false)
     })
 
-    // Dengarkan perubahan auth state (login, logout, token refresh)
+    // 2. Dengarkan perubahan state (login/logout dari tab lain, token refresh, dll)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
+      setLoading(false) // Pastikan loading selesai setelah event auth
     })
 
     return () => subscription.unsubscribe()

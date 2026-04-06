@@ -50,17 +50,6 @@ function formatTitleCase(str) {
   });
 }
 
-// Fungsi untuk merapikan teks menjadi Title Case (Huruf besar di awal kata)
-function formatTitleCase(str) {
-  if (!str) return '';
-  return str.replace(/\w\S*/g, (txt) => {
-    const lower = txt.toLowerCase();
-    // Pengecualian untuk singkatan khusus agar tetap kapital semua
-    if (['it', 'noc', 'bts', 'rf', 'ip', 'lte', '5g', 'sqa'].includes(lower)) return lower.toUpperCase();
-    return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
-  });
-}
-
 export default function PersonalInfo() {
   const { user, updatePassword } = useAuth()
   const meta = user?.user_metadata || {}

@@ -183,8 +183,8 @@ export default function Dashboard() {
                         <div style={{ fontSize: 11.5, lineHeight: 1.8 }}>
                           <div><b>Operator:</b> {bts.operator || 'UNKNOWN'}</div>
                           <div><b>Cell ID:</b> {bts.cell_id || '-'}</div>
-                          <div><b>LAC:</b> {bts.lac || '-'}</div>
-                          <div><b>Sinyal:</b> {bts.signal_dbm != null && bts.signal_dbm !== '' ? bts.signal_dbm : '-'} dBm</div>
+                          <div><b>RSRP:</b> {bts.rsrp != null && bts.rsrp !== '' ? bts.rsrp : '-'} dBm</div>
+                          <div><b>RSRQ:</b> {bts.rsrq != null && bts.rsrq !== '' ? bts.rsrq : '-'} dB</div>
                           <div><b>Status:</b> <span style={{ color: markerColor[bts.status] || '#94a3b8', fontWeight: 600 }}>{(bts.status === 'fake_bts' ? 'FAKE BTS' : bts.status || 'UNKNOWN').toUpperCase()}</span></div>
                         </div>
                       </div>
@@ -231,7 +231,7 @@ export default function Dashboard() {
                   key={a.id || i} 
                   level={isCrit ? 'crit' : 'warn'} 
                   title={`${isCrit ? 'Fake BTS' : 'Suspect'} — Cell ${a.cell_id || 'Unknown'}`} 
-                  desc={`Sinyal: ${a.signal_dbm != null && a.signal_dbm !== '' ? a.signal_dbm : '-'} dBm · ML Conf: ${a.confidence != null && a.confidence !== '' ? a.confidence : 0}%`} 
+                  desc={`RSRP/RSRQ: ${a.rsrp != null && a.rsrp !== '' ? a.rsrp : '-'} dBm / ${a.rsrq != null && a.rsrq !== '' ? a.rsrq : '-'} dB · ML Conf: ${a.confidence != null && a.confidence !== '' ? a.confidence : 0}%`} 
                   time={timeStr} 
                   isNew={a.isNew || false} 
                 />
@@ -292,7 +292,7 @@ function AlertRow({ level, title, desc, time, isNew }) {
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>{title}</div>
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{desc}</div>
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{desc}</div>
       </div>
       <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontFamily: 'DM Mono, monospace', marginTop: 2 }}>{time}</div>
     </div>

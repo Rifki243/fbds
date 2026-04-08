@@ -6,10 +6,10 @@ import { useAuth } from '../context/AuthContext'
 
 const LINKS = [
   { label: 'Dokumentasi API Supabase',   href: 'https://supabase.com/docs' },
-  { label: 'Panduan Model Unsupervised', href: '#' },
-  { label: 'Panduan Model Supervised', href: '#' },
-  { label: 'Panduan Mobile App',         href: '#' },
-  { label: 'FAQ Sistem Deteksi',       href: '#' },
+  { label: 'Panduan Model Unsupervised', href: 'https://heyzine.com/flip-book/01e0b9909c.html#page/1' },
+  { label: 'Panduan Model Supervised',   href: 'https://heyzine.com/flip-book/masukkan-kode-2.html' },
+  { label: 'Panduan Mobile App',         href: 'https://heyzine.com/flip-book/masukkan-kode-3.html' },
+  { label: 'FAQ Sistem Deteksi',         href: 'https://heyzine.com/flip-book/masukkan-kode-4.html' },
   { label: 'Kontak Tim Support',       href: 'mailto:muhamadpriadi520@gmail.com' }
 ]
 

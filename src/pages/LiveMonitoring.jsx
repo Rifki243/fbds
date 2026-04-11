@@ -198,7 +198,7 @@ export default function LiveMonitoring() {
             <tbody>
               {rows.map((r, i) => {
                 const sc = statusColor[r.status] || 'gray'
-                const sigColor = r.is_fake ? 'var(--red)' : r.status === 'suspect' ? 'var(--amber)' : 'var(--green)'
+                const sigColor = r.status === 'fake_bts' ? 'var(--red)' : r.status === 'suspect' ? 'var(--amber)' : r.status === 'normal' ? 'var(--green)' : 'var(--text-muted)'
                 return (
                   <tr key={r.id || r.ts + i} style={{ animation: i === 0 ? 'fadeInRow 1s ease' : 'none' }}
                     onMouseEnter={e => e.currentTarget.style.background='var(--bg)'}
@@ -212,7 +212,7 @@ export default function LiveMonitoring() {
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.rsrq != null && r.rsrq !== '' ? `${r.rsrq} dB` : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.frekuensi != null && r.frekuensi !== '' ? `${r.frekuensi} MHz` : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.operator || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 500, color: sigColor, borderBottom: '1px solid var(--border)' }}>{r.is_fake ? 'Fake BTS' : r.status === 'suspect' ? 'Suspect' : 'Asli'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 500, color: sigColor, borderBottom: '1px solid var(--border)' }}>{r.status === 'fake_bts' ? 'Fake BTS' : r.status === 'suspect' ? 'Suspect' : r.status === 'normal' ? 'Normal' : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.confidence != null && r.confidence !== '' ? `${Number(r.confidence).toFixed(1)}%` : '-'}</td>
                     <td style={{ padding: '9px 12px', borderBottom: '1px solid var(--border)' }}><Badge color={sc}>{statusLabel[r.status] || r.status || 'Unknown'}</Badge></td>
                   </tr>

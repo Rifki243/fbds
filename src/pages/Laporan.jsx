@@ -171,7 +171,7 @@ function MultiSelect({ selectedOptions, onChange, options }) {
 const EXPORTS = [
   { id: 'fake_bts', icon:'🛰️', iconBg:'var(--red-light)',    title:'Laporan Deteksi Fake BTS',       desc:'Data khusus menara yang terdeteksi sebagai Fake BTS atau Suspect.' },
   { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Suspect, Fake) beserta koordinat.' },
-  { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan IMSI & Device Terdampak',desc:'Daftar korban (IMSI) yang pernah tersambung ke perangkat ilegal.' },
+  { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID) yang pernah tersambung ke perangkat ilegal.' },
 ]
 
 // Fungsi sakti untuk mengubah JSON Array menjadi file CSV

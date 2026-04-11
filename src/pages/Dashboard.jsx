@@ -125,7 +125,7 @@ export default function Dashboard() {
         <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="+2 dari jam lalu"   color="green" icon={Radio} />
         <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Aktif sekarang"  color="red"   icon={AlertTriangle} />
         <MetricCard label="BTS Suspect"           value={metrics.suspect} sub="Dalam investigasi" color="amber" icon={Shield} />
-        <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="IMSI terlacak"  color="blue"  icon={Smartphone} />
+        <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="Android ID terlacak"  color="blue"  icon={Smartphone} />
       </div>
 
       <style>{`
@@ -246,7 +246,7 @@ export default function Dashboard() {
       {/* IMSI Table + Threat */}
       <div className="dash-grid-bot">
         <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
-          <CardHeader title="IMSI Device Tracker" icon={Smartphone} action={<CardAction onClick={() => navigate('/live')}>Live View →</CardAction>} />
+          <CardHeader title="Android ID Device Tracker" icon={Smartphone} action={<CardAction onClick={() => navigate('/live')}>Live View →</CardAction>} />
           <div style={{ overflowX: 'auto' }}>
             <IMSITable rows={imsiList} />
           </div>
@@ -305,7 +305,7 @@ function IMSITable({ rows }) {
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
-        <tr>{['IMSI','Operator','BTS (Cell ID)','RSRP (dBm)','RSRQ (dB)','Status'].map(h => (
+        <tr>{['Android ID','Operator','BTS (Cell ID)','RSRP (dBm)','RSRQ (dB)','Status'].map(h => (
           <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'normal', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>{h}</th>
         ))}</tr>
       </thead>

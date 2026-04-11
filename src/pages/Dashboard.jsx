@@ -30,7 +30,8 @@ export default function Dashboard() {
         { count: fakeCount },
         { count: suspectCount },
         { count: devicesCount },
-        { data: mapData },
+        { data: mapThreats }, // [BARU] Ambil khusus data ancaman 
+        { data: mapGeneral }, // [BARU] Ambil data terbaru secara umum
         { data: imsiData },
         { data: alertsData }
       ] = await Promise.all([
@@ -38,7 +39,10 @@ export default function Dashboard() {
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('is_fake', true).or('incident_status.neq.resolved,incident_status.is.null'),
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'suspect').or('incident_status.neq.resolved,incident_status.is.null'),
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).not('imsi', 'is', null),
-        // Ambil 100 data terbaru untuk digambar di peta (Kecualikan yang sudah diselesaikan)
+        
+        // 1. Ambil KHUSUS data ancaman di peta (agar tidak pernah hilang meski tertimpa 100+ data normal di database)
+        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).in('status', ['fake_bts', 'suspect']).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(50),
+        // 2. Ambil 100 data terbaru secara umum untuk digambar di peta (Kecualikan yang sudah diselesaikan)
         supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(100),
         // Ambil 6 data IMSI terbaru untuk tabel Device Tracker
         supabase.from('bts_readings').select('*').not('imsi', 'is', null).order('created_at', { ascending: false }).limit(6),
@@ -53,7 +57,23 @@ export default function Dashboard() {
         devices: devicesCount || 0
       })
 
-      if (mapData) setBtsList(mapData)
+      if (mapThreats || mapGeneral) {
+        // Gabungkan data ancaman dan umum, lalu hilangkan duplikat ID jika ada yang bentrok
+        const mergedMap = new Map()
+        if (mapGeneral) mapGeneral.forEach(b => mergedMap.set(b.id, b))
+        if (mapThreats) mapThreats.forEach(b => mergedMap.set(b.id, b))
+        
+        const combined = Array.from(mergedMap.values())
+        
+        // Pisahkan lagi untuk menerapkan perlindungan limit maksimal 100 render di peta
+        const threats = combined.filter(b => ['fake_bts', 'suspect'].includes(b.status))
+        const normals = combined.filter(b => !['fake_bts', 'suspect'].includes(b.status))
+        
+        // Isi slot peta pertama dengan ancaman, sisanya untuk sinyal normal
+        const maxNormals = Math.max(0, 100 - threats.length)
+        setBtsList([...threats, ...normals.slice(0, maxNormals)].sort((a, b) => new Date(b.created_at || Date.now()) - new Date(a.created_at || Date.now())))
+      }
+      
       if (imsiData) setImsiList(imsiData)
       if (alertsData) setAlertList(alertsData)
     }
@@ -72,7 +92,17 @@ export default function Dashboard() {
 
         // Gambar titik baru di peta jika data memiliki koordinat
         if (payload.new.latitude && payload.new.longitude) {
-          setBtsList(prev => [payload.new, ...prev].slice(0, 100))
+          setBtsList(prev => {
+            const combined = [payload.new, ...prev]
+            // 1. Amankan data ancaman (Fake/Suspect) agar tidak ikut terpotong
+            const threats = combined.filter(b => ['fake_bts', 'suspect'].includes(b.status))
+            const normals = combined.filter(b => !['fake_bts', 'suspect'].includes(b.status))
+            
+            // 2. Pertahankan semua ancaman, isi sisa slot dengan data normal (maks 100 titik)
+            const maxNormals = Math.max(0, 100 - threats.length)
+            return [...threats, ...normals.slice(0, maxNormals)]
+              .sort((a, b) => new Date(b.created_at || Date.now()) - new Date(a.created_at || Date.now()))
+          })
         }
 
         // Tambahkan baris baru ke tabel IMSI jika ada data imsi

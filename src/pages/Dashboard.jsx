@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MapContainer, TileLayer, CircleMarker, Popup, Circle } from 'react-leaflet'
+import { MapContainer, TileLayer, CircleMarker, Popup, Circle, Polyline, Marker } from 'react-leaflet'
 import { Radio, AlertTriangle, Smartphone, Shield, Activity, ArrowUp } from 'lucide-react'
 import { MetricCard, Badge, ProgressBar, PageHeader, CardHeader, CardAction, FilterSelect } from '../components/ui'
 import { supabase } from '../lib/supabase'
@@ -9,6 +9,21 @@ import L from 'leaflet'
 // ── Dummy data (diganti dengan Supabase realtime nanti) ──────────────
 
 const markerColor = { normal:'#16a34a', fake_bts:'#dc2626', suspect:'#d97706' }
+
+// Fungsi untuk menghitung jarak antara 2 titik koordinat (dalam meter) menggunakan formula Haversine
+function getDistance(lat1, lon1, lat2, lon2) {
+  if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+  const R = 6371e3; // Radius bumi dalam meter
+  const rLat1 = lat1 * Math.PI / 180;
+  const rLat2 = lat2 * Math.PI / 180;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(rLat1) * Math.cos(rLat2) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -20,6 +35,91 @@ export default function Dashboard() {
   const [alertList, setAlertList] = useState([]) // State untuk Alert Terbaru
   const [mapFilter, setMapFilter] = useState('all') // State baru untuk filter peta
   const markerRefs = useRef({}) // Menyimpan referensi/kendali dari setiap titik marker BTS
+
+  // State untuk menyimpan data Infrastruktur Menara Fisik dan loading
+  const [nearestTowers, setNearestTowers] = useState([])
+  const [isLoadingTowers, setIsLoadingTowers] = useState(false)
+
+  // Mengambil data Menara Fisik secara Asynchronous (Siap untuk API sesungguhnya)
+  useEffect(() => {
+    if (!selectedBTS || !selectedBTS.latitude || !selectedBTS.longitude) {
+      setNearestTowers([])
+      return
+    }
+
+    const fetchRealTowers = async () => {
+      setNearestTowers([])
+      setIsLoadingTowers(true)
+      let apiSuccess = false // Flag untuk melacak apakah API berhasil
+      try {
+        const lat = selectedBTS.latitude
+        const lng = selectedBTS.longitude
+        
+        // === 🚀 TEMPAT MASUKIN API BENERAN ===
+        // Mengambil Token dengan aman dari file .env
+        
+        // Gunakan import.meta.env jika pakai Vite, atau process.env.REACT_APP_OPENCELLID_TOKEN jika pakai Create React App
+        const API_KEY = import.meta.env.VITE_OPENCELLID_TOKEN
+        
+        // Menggunakan OpenCelliD Bounding Box API (Mencari menara berdasarkan radius kotak koordinat)
+        // Menggunakan proxy gratis AllOrigins agar tidak terkena error CORS Block dari Browser
+        const bbox = `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}`
+        const targetUrl = encodeURIComponent(`https://opencellid.org/cell/getInArea?key=${API_KEY}&BBOX=${bbox}&format=json`)
+        
+        const res = await fetch(`https://api.allorigins.win/raw?url=${targetUrl}`)
+        const data = await res.json()
+        
+        console.log("Log API OpenCelliD:", data) // Silakan cek Console (F12) untuk melihat pesan dari API
+        
+        // API OpenCelliD mengembalikan data berupa Array jika berhasil
+        if (Array.isArray(data) && data.length > 0) {
+          const realTowers = data.map(c => ({
+            id: c.cell,
+            provider: c.mcc === 510 && c.mnc === 10 ? 'Telkomsel' : (c.mnc === 1 ? 'Indosat Ooredoo Hutchison' : (c.mnc === 11 ? 'XL Smart' : 'Provider Asli')),
+            latitude: c.lat,
+            longitude: c.lon,
+            cell_id: c.cell,
+            distance: getDistance(lat, lng, c.lat, c.lon),
+            isApi: true // Flag bahwa data ini asli dari API
+          }))
+          // Sortir berdasarkan jarak terdekat dan ambil 3
+          setNearestTowers(realTowers.sort((a,b) => a.distance - b.distance).slice(0, 3))
+          apiSuccess = true // Berhasil pakai API!
+        }
+        
+      } catch (error) {
+        console.error("Gagal memuat API OpenCelliD:", error)
+      } finally {
+        // === FALLBACK SIMULASI ===
+        // Dijalankan jika API gagal (baik karena error jaringan, proxy down, atau limit)
+        if (!apiSuccess) {
+          const lat = selectedBTS.latitude
+          const lng = selectedBTS.longitude
+          const providers = ['Telkomsel', 'Indosat Ooredoo Hutchison', 'XL Smart']
+          const towers = []
+          for (let i = 1; i <= 3; i++) {
+            const offsetLat = (Math.sin(lat * 10000 + i) * 0.005)
+            const offsetLng = (Math.cos(lng * 10000 + i) * 0.005)
+            const pIndex = (Math.floor(Math.abs(lat * 100000)) + i) % 3 // Memastikan index selalu mutlak 0, 1, atau 2
+            
+            towers.push({
+              id: `tower-${selectedBTS.id}-${i}`,
+              provider: providers[pIndex],
+              latitude: lat + offsetLat,
+              longitude: lng + offsetLng,
+              cell_id: Math.abs(Math.floor(Math.sin(lat * 1000 + i) * 9000)) + 1000,
+              distance: getDistance(lat, lng, lat + offsetLat, lng + offsetLng),
+              isApi: false 
+            })
+          }
+          setTimeout(() => setNearestTowers(towers.sort((a,b) => a.distance - b.distance)), 600)
+        }
+        setTimeout(() => setIsLoadingTowers(false), 600)
+      }
+    }
+    
+    fetchRealTowers()
+  }, [selectedBTS])
 
   // Supabase realtime subscription untuk metrics
   useEffect(() => {
@@ -205,7 +305,10 @@ export default function Dashboard() {
                       fillOpacity: 0.85,
                       weight: bts.status === 'fake_bts' ? 2.5 : 1.5,
                     }}
-                    eventHandlers={{ click: () => setSelectedBTS(bts) }}
+                    eventHandlers={{ 
+                      click: () => setSelectedBTS(bts),
+                      popupclose: () => { if (selectedBTS?.id === bts.id) setSelectedBTS(null) }
+                    }}
                   >
                     <Popup autoPan={false} className="popup-tembus">
                       <div style={{ fontFamily: 'DM Sans, sans-serif', minWidth: 160 }}>
@@ -217,6 +320,27 @@ export default function Dashboard() {
                           <div><b>RSRQ:</b> {bts.rsrq != null && bts.rsrq !== '' ? bts.rsrq : '-'} dB</div>
                           <div><b>Status:</b> <span style={{ color: markerColor[bts.status] || '#94a3b8', fontWeight: 600 }}>{(bts.status === 'fake_bts' ? 'FAKE BTS' : bts.status || 'UNKNOWN').toUpperCase()}</span></div>
                         </div>
+                        
+                        {/* Menampilkan ringkasan Menara Fisik jika marker ini sedang dipilih */}
+                        {selectedBTS?.id === bts.id && (isLoadingTowers || nearestTowers.length > 0) && (
+                          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
+                            {isLoadingTowers ? (
+                              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0', animation: 'pulse-dot 1.5s infinite' }}>Mencari menara (API)...</div>
+                            ) : (
+                              <>
+                                <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>Infrastruktur Menara Sekitar:</div>
+                                {nearestTowers.map(n => (
+                                  <div key={n.id} style={{ fontSize: 10.5, display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  🗼 {n.provider} {n.isApi ? <span style={{ color: 'var(--green)', fontSize: 9 }}>(API)</span> : <span style={{ color: 'var(--amber)', fontSize: 9 }}>(Simulasi)</span>}
+                                    </span>
+                                    <span style={{ color: 'var(--accent2)', fontWeight: 600 }}>{Math.round(n.distance)}m</span>
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </Popup>
                   </CircleMarker>
@@ -226,6 +350,43 @@ export default function Dashboard() {
                   <Circle key={bts.id+'-cov'} center={[bts.latitude, bts.longitude]} radius={800}
                     pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.04, weight: 0.8, dashArray: '6 4' }} />
                 ))}
+                
+                {/* Render Menara Fisik (Provider) disekitar target */}
+                {selectedBTS && nearestTowers.map(tower => (
+                  <Marker 
+                    key={tower.id} 
+                    position={[tower.latitude, tower.longitude]} 
+                    icon={new L.DivIcon({
+                      className: 'custom-tower-icon',
+                      html: `<div style="font-size:22px; filter: drop-shadow(0px 3px 3px rgba(0,0,0,0.4));">🗼</div>`,
+                      iconSize: [24, 24],
+                      iconAnchor: [12, 24],
+                      popupAnchor: [0, -24]
+                    })}
+                  >
+                    <Popup className="popup-tembus">
+                      <div style={{ fontFamily: 'DM Sans, sans-serif', minWidth: 140 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: '#3b82f6', marginBottom: 4 }}>Menara {tower.provider}</div>
+                        <div style={{ fontSize: 11.5 }}>
+                          <div><b>Cell ID:</b> {tower.cell_id}</div>
+                          <div><b>Jarak dari Lokasi:</b> {Math.round(tower.distance)}m</div>
+                        </div>
+                      </div>
+                    </Popup>
+                  </Marker>
+                ))}
+                
+                {/* Garis penghubung ke Menara Fisik */}
+                {selectedBTS && nearestTowers.map(target => (
+                  <Polyline
+                    key={`line-${target.id}`}
+                    positions={[
+                      [selectedBTS.latitude, selectedBTS.longitude],
+                      [target.latitude, target.longitude]
+                    ]}
+                    pathOptions={{ color: '#3b82f6', weight: 2, dashArray: '4 6', opacity: 0.7 }}
+                  />
+                ))}
               </MapContainer>
               {/* ML badge overlay */}
               <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 900, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
@@ -234,7 +395,7 @@ export default function Dashboard() {
               </div>
 
               {/* Edge Pointers Component (Diisolasi agar titik peta tidak bergetar saat animasi) */}
-              <EdgePointers mapInstance={mapInstance} btsList={btsList} mapFilter={mapFilter} markerRefs={markerRefs} />
+              <EdgePointers mapInstance={mapInstance} btsList={btsList} mapFilter={mapFilter} markerRefs={markerRefs} onSelectBTS={setSelectedBTS} />
             </div>
 
             {/* Legend */}
@@ -360,7 +521,7 @@ function IMSITable({ rows }) {
   )
 }
 
-function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs }) {
+function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs, onSelectBTS }) {
   const [pointers, setPointers] = useState([])
 
   useEffect(() => {
@@ -421,6 +582,7 @@ function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs }) {
             onClick={(e) => {
               e.stopPropagation()
               mapInstance.closePopup()
+              if (onSelectBTS) onSelectBTS(ptr.bts)
               mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
               mapInstance.once('moveend', () => {
                 const targetMarker = markerRefs.current[ptr.bts.id]

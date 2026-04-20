@@ -169,7 +169,6 @@ function MultiSelect({ selectedOptions, onChange, options }) {
 }
 
 const EXPORTS = [
-  { id: 'fake_bts', icon:'🛰️', iconBg:'var(--red-light)',    title:'Laporan Deteksi Fake BTS',       desc:'Data khusus menara yang terdeteksi sebagai Fake BTS atau Suspect.' },
   { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Suspect, Fake) beserta koordinat.' },
   { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID) yang pernah tersambung ke perangkat ilegal.' },
 ]
@@ -234,9 +233,7 @@ export default function Laporan() {
       }
 
       // 3. Terapkan Filter Spesifik per Jenis Laporan
-      if (reportId === 'fake_bts') {
-        query = query.in('status', ['fake_bts', 'suspect']) // Hanya tarik yang bahaya
-      } else if (reportId === 'imsi') {
+      if (reportId === 'imsi') {
         query = query.not('imsi', 'is', null) // Hanya tarik yang ada data IMSI korban
       }
 

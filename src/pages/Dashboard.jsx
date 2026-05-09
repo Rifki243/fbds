@@ -37,6 +37,7 @@ export default function Dashboard() {
   const markerRefs = useRef({}) // Menyimpan referensi/kendali dari setiap titik marker BTS
   const uniqueImsisRef = useRef(new Set()) // Menyimpan daftar IMSI unik yang terdampak
   const [activeListType, setActiveListType] = useState(null) // State untuk memunculkan modal daftar target
+  const [userLocation, setUserLocation] = useState(null) // State untuk menyimpan lokasi GPS pengguna
 
   // State untuk menyimpan data Infrastruktur Menara Fisik dan loading
   const [nearestTowers, setNearestTowers] = useState([])
@@ -240,6 +241,25 @@ export default function Dashboard() {
     return () => supabase.removeChannel(channel)
   }, [])
 
+  // Efek untuk mendapatkan lokasi GPS pengguna secara langsung saat peta dimuat
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+          const loc = [latitude, longitude];
+          setUserLocation(loc);
+          // Otomatis terbang ke lokasi pengguna jika peta sudah siap
+          if (mapInstance && !selectedBTS) {
+            mapInstance.flyTo(loc, 14, { duration: 1.5 });
+          }
+        },
+        (err) => console.warn("Gagal mendapatkan lokasi GPS:", err),
+        { enableHighAccuracy: true }
+      );
+    }
+  }, [mapInstance, selectedBTS]);
+
   const statusColor = (s) => ({ real: 'green', fake: 'red', suspect: 'amber' }[s])
 
   // --- KALKULASI THREAT LEVEL DINAMIS ---
@@ -264,24 +284,30 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Dashboard Utama" sub="Pantau kondisi BTS dan ancaman Fake BTS secara real-time." />
+      <PageHeader title="Dashboard Utama" sub="Pantau BTS dan ancaman Fake BTS secara real-time." />
 
       {/* Metric cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="+2 dari jam lalu"   color="green" icon={Radio} />
+      <div className="dash-metrics">
+        <div onClick={() => setActiveListType('total')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
+          <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="Klik untuk lihat daftar"   color="green" icon={Radio} />
+        </div>
         <div onClick={() => setActiveListType('fake_bts')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Klik utk lihat target"  color="red"   icon={AlertTriangle} />
+          <MetricCard label="Fake BTS Aktif Terdeteksi"        value={metrics.fake} sub="⚠ Klik untuk lihat target"  color="red"   icon={AlertTriangle} />
         </div>
-        <div onClick={() => setActiveListType('suspect')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="BTS Suspect"           value={metrics.suspect} sub="🔍 Klik utk lihat target" color="amber" icon={Shield} />
-        </div>
+        
         <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="Android ID terlacak"  color="blue"  icon={Smartphone} />
       </div>
 
       <style>{`
-        .dash-grid-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin-bottom: 16px; }
-        .dash-grid-bot { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
-        @media (max-width: 1024px) { .dash-grid-top, .dash-grid-bot { grid-template-columns: 1fr; } }
+        .dash-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+        .dash-grid-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+        .dash-grid-bot { display: grid; grid-template-columns: 1fr; gap: 16px; }
+        .map-col { grid-column: span 2; min-width: 0; }
+        .alert-col { grid-column: span 1; min-width: 0; }
+        @media (max-width: 1024px) { 
+          .dash-metrics, .dash-grid-top, .dash-grid-bot { grid-template-columns: 1fr; }
+          .map-col, .alert-col { grid-column: span 1; }
+        }
 
         /* Membuat popup info tembus kursor (drag map) tanpa mentok */
         .popup-tembus { pointer-events: none !important; }
@@ -296,7 +322,7 @@ export default function Dashboard() {
       {/* Map + Alerts */}
       <div className="dash-grid-top">
         {/* MAP */}
-        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
+        <div className="map-col" style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
           <CardHeader title="Peta Persebaran BTS" icon={Radio}
             action={<div style={{ display: 'flex', gap: 6 }}>
               <CardAction onClick={() => window.location.reload()}>⟳ Scan</CardAction>
@@ -310,12 +336,25 @@ export default function Dashboard() {
           />
           <div style={{ padding: 14 }}>
             <div style={{ height: 380, borderRadius: 8, overflow: 'hidden', position: 'relative' }}>
-              <MapContainer ref={setMapInstance} center={[-6.215, 106.845]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={true} attributionControl={false}>
+              <MapContainer ref={setMapInstance} center={[-6.9175, 107.6191]} zoom={13} style={{ height: '100%', width: '100%' }} zoomControl={true} attributionControl={false}>
                 <TileLayer
                   attribution='&copy; Google Maps'
                   url="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
                   maxZoom={22}
                 />
+                
+                {/* Marker Lokasi Pengguna (Live Location) */}
+                {userLocation && (
+                  <>
+                    <CircleMarker center={userLocation} radius={18} pathOptions={{ color: 'transparent', fillColor: '#3b82f6', fillOpacity: 0.15 }} />
+                    <CircleMarker center={userLocation} radius={6} pathOptions={{ color: '#ffffff', fillColor: '#3b82f6', fillOpacity: 1, weight: 2 }}>
+                      <Popup className="popup-tembus">
+                        <div style={{ fontWeight: 600, fontSize: 12, color: '#3b82f6', fontFamily: 'DM Sans, sans-serif' }}>📍 Lokasi Anda Saat Ini</div>
+                      </Popup>
+                    </CircleMarker>
+                  </>
+                )}
+
                 {filteredBtsList.map(bts => (
                   <CircleMarker
                     key={bts.id}
@@ -419,11 +458,38 @@ export default function Dashboard() {
 
               {/* Edge Pointers Component (Diisolasi agar titik peta tidak bergetar saat animasi) */}
               <EdgePointers mapInstance={mapInstance} btsList={btsList} mapFilter={mapFilter} markerRefs={markerRefs} onSelectBTS={setSelectedBTS} />
+              
+              {/* Floating Location Button (Google Maps Style) */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (userLocation && mapInstance) mapInstance.flyTo(userLocation, 15, { duration: 1.5 })
+                  else if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(pos => {
+                      const loc = [pos.coords.latitude, pos.coords.longitude]
+                      setUserLocation(loc)
+                      if (mapInstance) mapInstance.flyTo(loc, 15, { duration: 1.5 })
+                    })
+                  }
+                }}
+                style={{ position: 'absolute', bottom: 58, right: 12, zIndex: 900, width: 36, height: 36, borderRadius: 8, background: 'var(--white)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: 'var(--shadow-sm)', transition: 'all 0.2s', color: '#3b82f6' }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg)'; e.currentTarget.style.color = '#2563eb' }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'var(--white)'; e.currentTarget.style.color = '#3b82f6' }}
+                title="Pusatkan ke Lokasi Saya"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinelinejoin="round">
+                  <line x1="2" y1="12" x2="5" y2="12"></line>
+                  <line x1="19" y1="12" x2="22" y2="12"></line>
+                  <line x1="12" y1="2" x2="12" y2="5"></line>
+                  <line x1="12" y1="19" x2="12" y2="22"></line>
+                  <circle cx="12" cy="12" r="7"></circle>
+                </svg>
+              </button>
             </div>
 
             {/* Legend */}
             <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
-              {[['#16a34a','BTS Asli'],['#dc2626','Fake BTS'],['#d97706','Suspect']].map(([c,l]) => (
+              {[['#16a34a','BTS Asli'],['#dc2626','Fake BTS']].map(([c,l]) => (
                 <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--text-secondary)' }}>
                   <span style={{ width: 10, height: 10, borderRadius: '50%', background: c, display: 'inline-block' }} />
                   {l}
@@ -434,7 +500,7 @@ export default function Dashboard() {
         </div>
 
         {/* ALERT PANEL */}
-        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <div className="alert-col" style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           <CardHeader title="Alert Terbaru" icon={AlertTriangle} action={<CardAction onClick={() => navigate('/notifikasi')}>Lihat semua</CardAction>} />
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {alertList.length > 0 ? alertList.map((a, i) => {
@@ -466,25 +532,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
-          <CardHeader title="Threat Level" icon={Activity} />
-          <div style={{ padding: '16px 18px' }}>
-            <ProgressBar label="Zona Risiko Tinggi"  pct={riskZonePct} color={riskZonePct > 50 ? "red" : riskZonePct > 20 ? "amber" : "green"} />
-            <ProgressBar label="Integritas Jaringan" pct={integrityPct} color={integrityPct < 50 ? "red" : integrityPct < 80 ? "amber" : "green"} />
-            <ProgressBar label="ML Confidence"       pct={avgConfidence} color="green" />
-            <ProgressBar label="Coverage Monitoring" pct={coveragePct} color="blue" />
-          </div>
-          <div style={{ display: 'flex', borderTop: '1px solid var(--border)' }}>
-            <div style={{ flex: 1, padding: '12px 18px', textAlign: 'center', borderRight: '1px solid var(--border)' }}>
-              <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--red)', letterSpacing: -0.5 }}>{metrics.devices}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Device Terdampak</div>
-            </div>
-            <div style={{ flex: 1, padding: '12px 18px', textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--green)', letterSpacing: -0.5 }}>{avgConfidence}%</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Akurasi ML</div>
-            </div>
-          </div>
-        </div>
+        
       </div>
 
       {/* Modal List Target BTS Aktif */}
@@ -493,25 +541,25 @@ export default function Dashboard() {
           <div style={{ background: 'var(--white)', padding: 24, borderRadius: 12, width: '90%', maxWidth: 400, maxHeight: '75vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', animation: 'modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 36, height: 36, borderRadius: '50%', background: activeListType === 'fake_bts' ? 'var(--red-light)' : 'var(--amber-light)', color: activeListType === 'fake_bts' ? 'var(--red)' : 'var(--amber)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {activeListType === 'fake_bts' ? <AlertTriangle size={18} /> : <Shield size={18} />}
+                <div style={{ width: 36, height: 36, borderRadius: '50%', background: activeListType === 'fake_bts' ? 'var(--red-light)' : activeListType === 'total' ? 'var(--green-light)' : 'var(--amber-light)', color: activeListType === 'fake_bts' ? 'var(--red)' : activeListType === 'total' ? 'var(--green)' : 'var(--amber)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {activeListType === 'fake_bts' ? <AlertTriangle size={18} /> : activeListType === 'total' ? <Radio size={18} /> : <Shield size={18} />}
                 </div>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                  Daftar {activeListType === 'fake_bts' ? 'Fake BTS' : 'BTS Suspect'}
+                  Daftar {activeListType === 'fake_bts' ? 'Fake BTS' : activeListType === 'total' ? 'BTS Aktif' : 'BTS Suspect'}
                 </h3>
               </div>
               <button onClick={() => setActiveListType(null)} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', color: 'var(--text-muted)', lineHeight: 1 }}>&times;</button>
             </div>
             
             <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }} className="custom-table-scroll">
-              {btsList.filter(b => b.status === activeListType && b.incident_status !== 'resolved').length > 0 ? (
-                btsList.filter(b => b.status === activeListType && b.incident_status !== 'resolved').map((bts, idx) => (
+              {btsList.filter(b => (activeListType === 'total' ? ['fake_bts', 'suspect'].includes(b.status) : b.status === activeListType) && b.incident_status !== 'resolved').length > 0 ? (
+                btsList.filter(b => (activeListType === 'total' ? ['fake_bts', 'suspect'].includes(b.status) : b.status === activeListType) && b.incident_status !== 'resolved').map((bts, idx) => (
                   <div key={bts.id || idx}
                        onClick={() => {
                          setActiveListType(null); // Tutup modal
                          if (mapInstance && bts.latitude && bts.longitude) {
                            // Ubah filter kembali ke semua jika sebelumnya di-filter agar target pasti muncul di map
-                           if (mapFilter !== 'all' && mapFilter !== activeListType) setMapFilter('all');
+                           if (mapFilter !== 'all' && mapFilter !== bts.status) setMapFilter('all');
                            mapInstance.closePopup();
                            setSelectedBTS(bts);
                            // Terbang menuju titik koordinat dengan animasi
@@ -524,7 +572,7 @@ export default function Dashboard() {
                          }
                        }}
                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 8, cursor: 'pointer', transition: 'all 0.2s', background: 'var(--bg)' }}
-                       onMouseEnter={e => { e.currentTarget.style.borderColor = activeListType === 'fake_bts' ? 'var(--red)' : 'var(--amber)'; e.currentTarget.style.background = 'var(--white)' }}
+                       onMouseEnter={e => { e.currentTarget.style.borderColor = bts.status === 'fake_bts' ? 'var(--red)' : 'var(--amber)'; e.currentTarget.style.background = 'var(--white)' }}
                        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)' }}>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Cell ID: {bts.cell_id || 'Unknown'}</div>
@@ -538,7 +586,7 @@ export default function Dashboard() {
                 ))
               ) : (
                 <div style={{ textAlign: 'center', padding: '30px 20px', color: 'var(--text-muted)', fontSize: 13 }}>
-                  Tidak ada target yang sedang aktif di peta saat ini.
+                  Tidak ada BTS yang sedang aktif di peta saat ini.
                 </div>
               )}
             </div>

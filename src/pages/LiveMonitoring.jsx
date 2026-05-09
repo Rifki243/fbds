@@ -13,7 +13,7 @@ const MAX_CHART_POINTS = 30
 
 export default function LiveMonitoring() {
   const [rows, setRows]       = useState([])
-  const [latency, setLatency] = useState(12)
+  const [latency, setLatency] = useState(0)
   const [perMin, setPerMin]   = useState(0)
   const [anomaly, setAnomaly] = useState(0)
   const [cellsCount, setCellsCount] = useState(0)

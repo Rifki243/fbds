@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react'
 import { Doughnut, Bar, Line } from 'react-chartjs-2'
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Filler, Tooltip, Legend } from 'chart.js'
@@ -13,15 +14,14 @@ const formatDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1
 export default function Analitik() {
   // State untuk menyimpan data grafik
   const [pieData, setPieData] = useState({
-    labels: ['Fake BTS', 'Suspect', 'BTS Asli'],
-    datasets: [{ data: [0, 0, 0], backgroundColor: ['#dc2626','#d97706','#16a34a'], borderWidth: 0, hoverOffset: 4 }]
+    labels: ['Fake BTS', 'BTS Asli'],
+    datasets: [{ data: [0, 0], backgroundColor: ['#dc2626','#16a34a'], borderWidth: 0, hoverOffset: 4 }]
   })
   
   const [barData, setBarData] = useState({
     labels: [],
     datasets: [
-      { label:'Fake BTS', data:[], backgroundColor:'#dc2626', borderRadius:4 },
-      { label:'Suspect',  data:[], backgroundColor:'#d97706',  borderRadius:4 },
+      { label:'Fake BTS', data:[], backgroundColor:'#dc2626', borderRadius:4 }
     ]
   })
 
@@ -37,17 +37,15 @@ export default function Analitik() {
       // 1. Fetch data total untuk Pie Chart
       const [
         { count: fakeCount },
-        { count: suspectCount },
         { count: normalCount }
       ] = await Promise.all([
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'fake_bts'),
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'suspect'),
         supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'normal')
       ])
 
       setPieData(prev => ({
         ...prev,
-        datasets: [{ ...prev.datasets[0], data: [fakeCount || 0, suspectCount || 0, normalCount || 0] }]
+        datasets: [{ ...prev.datasets[0], data: [fakeCount || 0, normalCount || 0] }]
       }))
 
       // 2. Siapkan kerangka waktu (30 Hari & 7 Hari)
@@ -59,7 +57,7 @@ export default function Analitik() {
       const last7Days = Array.from({ length: 7 }, (_, i) => {
         const d = new Date(today); d.setDate(d.getDate() - 6 + i)
         const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
-        return { dateStr: formatDate(d), label: dayNames[d.getDay()], fakeCount: 0, suspectCount: 0 }
+        return { dateStr: formatDate(d), label: dayNames[d.getDay()], fakeCount: 0 }
       })
 
       // 3. Fetch data 30 hari ke belakang untuk Bar & Line chart
@@ -81,9 +79,8 @@ export default function Analitik() {
 
           // Isi array 7 Hari
           const idx7 = last7Days.findIndex(d => d.dateStr === rowDateStr)
-          if (idx7 !== -1) {
-            if (row.status === 'fake_bts') last7Days[idx7].fakeCount++
-            if (row.status === 'suspect') last7Days[idx7].suspectCount++
+          if (idx7 !== -1 && row.status === 'fake_bts') {
+            last7Days[idx7].fakeCount++
           }
         })
 
@@ -96,10 +93,7 @@ export default function Analitik() {
         setBarData(prev => ({
           ...prev,
           labels: last7Days.map(d => d.label),
-          datasets: [
-            { ...prev.datasets[0], data: last7Days.map(d => d.fakeCount) },
-            { ...prev.datasets[1], data: last7Days.map(d => d.suspectCount) }
-          ]
+          datasets: [{ ...prev.datasets[0], data: last7Days.map(d => d.fakeCount) }]
         }))
       }
     }

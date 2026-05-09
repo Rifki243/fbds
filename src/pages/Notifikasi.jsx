@@ -23,19 +23,16 @@ export default function Notifikasi() {
   // Mengubah 1 baris data menjadi array berisi 1 atau 2 notifikasi sekaligus
   const getNotifsFromRecord = (r) => {
     const notifsArr = []
-    const isFake = r.status === 'fake_bts'
 
     // 1. Notifikasi Asli (Selalu ditambahkan sebagai sejarah kejadian awal)
     notifsArr.push({
       id: `${r.id}-alert`,
       recordId: r.id, // Untuk mempermudah pelacakan & filter
-      tag: isFake ? 'KRITIS' : 'PERINGATAN',
-      tagColor: isFake ? 'var(--red)' : 'var(--amber)',
-      tagBg: isFake ? 'var(--red-light)' : 'var(--amber-light)',
-      title: `${isFake ? 'Fake BTS Aktif Terdeteksi' : 'BTS Suspect'} — Cell ${r.cell_id || 'Unknown'}`,
-      body: isFake
-        ? `Sistem ML (Conf: ${r.confidence || 0}%) mendeteksi Fake BTS memancarkan sinyal ${r.signal_dbm || '-'} dBm. ${r.imsi ? 'Device IMSI '+r.imsi+' terdampak.' : ''} Harap segera tindak lanjuti!`
-        : `Anomali sinyal terdeteksi (${r.signal_dbm || '-'} dBm). Menunggu verifikasi lebih lanjut apakah ini Fake BTS atau sekadar kesalahan konfigurasi jaringan.`,
+      tag: 'KRITIS',
+      tagColor: 'var(--red)',
+      tagBg: 'var(--red-light)',
+      title: `Fake BTS Aktif Terdeteksi — Cell ${r.cell_id || 'Unknown'}`,
+      body: `Sistem ML (Conf: ${r.confidence || 0}%) mendeteksi Fake BTS memancarkan sinyal ${r.signal_dbm || '-'} dBm. ${r.imsi ? 'Device IMSI '+r.imsi+' terdampak.' : ''} Harap segera tindak lanjuti!`,
       date: new Date(r.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }).replace(',', ' ·'),
       timestamp: new Date(r.created_at).getTime()
     })
@@ -64,7 +61,7 @@ export default function Notifikasi() {
       const { data } = await supabase
         .from('bts_readings')
         .select('*')
-        .in('status', ['fake_bts', 'suspect'])
+        .eq('status', 'fake_bts')
         .order('created_at', { ascending: false })
         .limit(30)
 
@@ -91,7 +88,7 @@ export default function Notifikasi() {
 
     const channel = supabase.channel('notifikasi-logs')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
-        if (['fake_bts', 'suspect'].includes(payload.new.status)) {
+        if (payload.new.status === 'fake_bts') {
           // Sort ulang setiap ada data baru masuk agar konsisten di atas
           setNotifs(prev => [...getNotifsFromRecord(payload.new), ...prev].sort((a, b) => b.timestamp - a.timestamp))
         }

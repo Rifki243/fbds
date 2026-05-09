@@ -59,8 +59,6 @@ function ElegantSelect({ value, onChange, options }) {
   )
 }
 
-const statusColor = { active:'red', investigating:'amber', resolved:'green' }
-const statusLabel = { active:'Active', investigating:'Investigating', resolved:'Resolved' }
 
 export default function RiwayatDeteksi() {
   const [logs, setLogs] = useState([])
@@ -116,10 +114,10 @@ const generatePDF = async (record) => {
     head: [['Parameter', 'Detail Informasi / Deskripsi']],
     body: [
       // Data Identifikasi (Gabungan FBDS & Format Laporan)
-      ['Alarm Title', record.status === 'fake_bts' ? 'gNB Fake BTS detected alarm' : 'Suspect Signal Alarm'],
+      ['Alarm Title', 'gNB Fake BTS detected alarm'],
       ['Alarm Code', 'NE Alarm - FBDS_001'],
       ['Specific Problem', 'The NGAP associations are disconnected due to unauthorized Base Station interference.'],
-      ['Alarm Severity', record.status === 'fake_bts' ? 'Critical / Major' : 'Warning'],
+      ['Alarm Severity', 'Critical / Major'],
       
       // Data Teknis (Field Asli Kamu)
       ['Occurrence Time', record.created_at ? new Date(record.created_at).toLocaleString('id-ID') : '-'],
@@ -204,7 +202,7 @@ const generatePDF = async (record) => {
       const { data } = await supabase
         .from('bts_readings')
         .select('*')
-        .in('status', ['fake_bts', 'suspect'])
+        .eq('status', 'fake_bts')
         .order('created_at', { ascending: false })
         .limit(200) // Ambil 200 log terbaru agar tidak berat
 
@@ -215,7 +213,7 @@ const generatePDF = async (record) => {
     // Dengarkan ancaman baru
     const channel = supabase.channel('riwayat-logs')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
-        if (['fake_bts', 'suspect'].includes(payload.new.status)) {
+        if (payload.new.status === 'fake_bts') {
           setLogs(prev => [payload.new, ...prev])
         }
       })
@@ -305,7 +303,7 @@ const generatePDF = async (record) => {
     <div>
       <PageHeader title="Riwayat Deteksi" sub="Log seluruh kejadian Fake BTS yang telah terdeteksi oleh sistem ML." />
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
-        <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'}]} />
+        <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'}]} />
         <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'all',label:'Semua Waktu'}]} />
         <ElegantSelect value={opFilter} onChange={setOpFilter} options={[
           {value:'all',label:'Semua Operator'},
@@ -334,7 +332,6 @@ const generatePDF = async (record) => {
             ))}</tr></thead>
             <tbody>
               {filtered.length > 0 ? filtered.map((r, index) => {
-                const isFake = r.status === 'fake_bts'
                 
                 // [PERBAIKAN] Dibungkus String() agar tidak error jika id berupa angka
                 const safeId  = r.id ? String(r.id) : String(index)
@@ -342,20 +339,20 @@ const generatePDF = async (record) => {
                 const dateStr = r.created_at ? new Date(r.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '-'
                 const locStr  = r.latitude && r.longitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : '-'
                 // Ambil status dari database, jika belum diset, gunakan default (active/investigating)
-                const evStatus = r.incident_status || (isFake ? 'active' : 'investigating')
+                const evStatus = r.incident_status || 'active'
 
                 return (
                   <tr key={r.id || index} onMouseEnter={e=>e.currentTarget.style.background='var(--bg)'} onMouseLeave={e=>e.currentTarget.style.background=''}>
                     <td style={{ padding:'11px 10px', fontFamily:'DM Mono,monospace', fontSize:11.5, color:'var(--text-primary)', borderBottom:'1px solid var(--border)' }}>{shortId}</td>
                     <td style={{ padding:'11px 10px', fontSize:11.5, color:'var(--text-secondary)', borderBottom:'1px solid var(--border)' }}>{dateStr}</td>
-                    <td style={{ padding:'11px 10px', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}><Badge color={isFake ? 'red' : 'amber'}>{isFake ? 'Fake BTS' : 'Suspect'}</Badge></td>
+                    <td style={{ padding:'11px 10px', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}><Badge color={'red'}>Fake BTS</Badge></td>
                     <td style={{ padding:'11px 10px', fontSize:12, color:'var(--text-secondary)', borderBottom:'1px solid var(--border)' }}>{locStr}</td>
                     <td style={{ padding:'11px 10px', fontFamily:'DM Mono,monospace', fontSize:11.5, color:'var(--text-primary)', borderBottom:'1px solid var(--border)' }}>{r.cell_id || '-'}</td>
                     <td style={{ padding:'11px 10px', fontSize:12.5, color:'var(--text-secondary)', borderBottom:'1px solid var(--border)' }}>{r.lac || '-'}</td>
                     <td style={{ padding:'11px 10px', fontSize:12.5, color:'var(--text-secondary)', borderBottom:'1px solid var(--border)' }}>{r.operator || '-'}</td>
                     <td style={{ padding:'11px 10px', fontFamily:'DM Mono,monospace', fontSize:12.5, color:'var(--text-secondary)', borderBottom:'1px solid var(--border)' }}>{r.imsi || '-'}</td>
                     <td style={{ padding:'11px 10px', fontSize:12.5, fontWeight:600, color:r.confidence>=90?'var(--green)':'var(--amber)', borderBottom:'1px solid var(--border)' }}>{r.confidence ? `${Number(r.confidence).toFixed(1)}%` : '-'}</td>
-                    <td style={{ padding:'11px 10px', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}><Badge color={statusColor[evStatus]}>{statusLabel[evStatus]}</Badge></td>
+                    <td style={{ padding:'11px 10px', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}><Badge color={evStatus === 'resolved' ? 'green' : 'red'}>{evStatus === 'resolved' ? 'Resolved' : 'Active'}</Badge></td>
                     <td style={{ padding:'11px 10px', borderBottom:'1px solid var(--border)', whiteSpace:'nowrap' }}>
                       <div style={{ display: 'flex', gap: 6 }}>
                         {evStatus !== 'resolved' && (

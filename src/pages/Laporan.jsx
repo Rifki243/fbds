@@ -169,7 +169,7 @@ function MultiSelect({ selectedOptions, onChange, options }) {
 }
 
 const EXPORTS = [
-  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Suspect, Fake) beserta koordinat.' },
+  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Fake) beserta koordinat.' },
   { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID) yang pernah tersambung ke perangkat ilegal.' },
 ]
 
@@ -257,7 +257,7 @@ export default function Laporan() {
       <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
         <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
-        <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />
+        <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'normal',label:'Normal'}]} />
       </div>
 
       <style>{`

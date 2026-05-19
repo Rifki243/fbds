@@ -13,7 +13,7 @@ const MAX_CHART_POINTS = 30
 
 export default function LiveMonitoring() {
   const [rows, setRows]       = useState([])
-  const [latency, setLatency] = useState(12)
+  const [latency, setLatency] = useState(0)
   const [perMin, setPerMin]   = useState(0)
   const [anomaly, setAnomaly] = useState(0)
   const [cellsCount, setCellsCount] = useState(0)
@@ -22,7 +22,6 @@ export default function LiveMonitoring() {
   // Chart data
   const chartLabels = useRef(Array(MAX_CHART_POINTS).fill(''))
   const fakeData    = useRef(Array(MAX_CHART_POINTS).fill(null))
-  const suspectData = useRef(Array(MAX_CHART_POINTS).fill(null))
   const realData    = useRef(Array(MAX_CHART_POINTS).fill(null))
   const [chartKey, setChartKey] = useState(0)
 
@@ -39,9 +38,7 @@ export default function LiveMonitoring() {
     chartLabels.current.shift()
     fakeData.current.push(record.status === 'fake_bts' ? record.rsrp : null)
     fakeData.current.shift()
-    suspectData.current.push(record.status === 'suspect' ? record.rsrp : null)
-    suspectData.current.shift()
-    realData.current.push((record.status === 'normal' || (!record.is_fake && record.status !== 'suspect')) ? record.rsrp : null)
+    realData.current.push((record.status === 'normal' || !record.is_fake) ? record.rsrp : null)
     realData.current.shift()
     setChartKey(k => k + 1)
 
@@ -75,15 +72,13 @@ export default function LiveMonitoring() {
         const reversed = [...chartDataDB].reverse()
         const labels = reversed.map(r => new Date(r.created_at).toLocaleTimeString('id-ID'))
         const fData = reversed.map(r => r.status === 'fake_bts' ? r.rsrp : null)
-        const sData = reversed.map(r => r.status === 'suspect' ? r.rsrp : null)
-        const rData = reversed.map(r => (r.status === 'normal' || (!r.is_fake && r.status !== 'suspect')) ? r.rsrp : null)
+        const rData = reversed.map(r => (r.status === 'normal' || !r.is_fake) ? r.rsrp : null)
 
         // Isi sisa slot kosong agar grafik tetap memenuhi layar
-        while (labels.length < MAX_CHART_POINTS) { labels.unshift(''); fData.unshift(null); sData.unshift(null); rData.unshift(null); }
+        while (labels.length < MAX_CHART_POINTS) { labels.unshift(''); fData.unshift(null); rData.unshift(null); }
         
         chartLabels.current = labels
         fakeData.current = fData
-        suspectData.current = sData
         realData.current = rData
         setChartKey(k => k + 1)
       }
@@ -134,7 +129,6 @@ export default function LiveMonitoring() {
     labels: chartLabels.current,
     datasets: [
       { label: 'Fake BTS', data: [...fakeData.current], borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,0.07)', borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#dc2626', tension: 0.4, fill: true, spanGaps: true },
-      { label: 'Suspect',  data: [...suspectData.current], borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,0.07)', borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#d97706', tension: 0.4, fill: true, spanGaps: true },
       { label: 'Real BTS', data: [...realData.current], borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,0.07)',  borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#16a34a', tension: 0.4, fill: true, spanGaps: true },
     ]
   }
@@ -151,8 +145,8 @@ export default function LiveMonitoring() {
     }
   }
 
-  const statusColor = { fake_bts: 'red', suspect: 'amber', normal: 'green' }
-  const statusLabel = { fake_bts: 'Fake BTS', suspect: 'Suspect', normal: 'Normal' }
+  const statusColor = { fake_bts: 'red', normal: 'green' }
+  const statusLabel = { fake_bts: 'Fake BTS', normal: 'Normal' }
 
   return (
     <div>
@@ -177,7 +171,7 @@ export default function LiveMonitoring() {
         <MetricCard label="Data Diterima / Menit" value={perMin}  sub="Paket/menit dari sensor" color="blue"  icon={Database} />
         <MetricCard label="Latensi DB"             value={latency+'ms'} sub="Supabase realtime"  color="green" icon={Activity} />
         <MetricCard label="Anomali Terdeteksi"     value={anomaly} sub="Sejak sesi ini dimulai" color="red"   icon={AlertTriangle} />
-        <MetricCard label="Cell BTS Terpantau"     value={cellsCount} sub="Aktif dlm 1 menit terakhir" color="amber" icon={Radio} />
+        <MetricCard label="Cell BTS Terpantau"     value={cellsCount} sub="Aktif dalam 1 menit terakhir" color="amber" icon={Radio} />
       </div>
 
       {/* Live table */}
@@ -198,7 +192,7 @@ export default function LiveMonitoring() {
             <tbody>
               {rows.map((r, i) => {
                 const sc = statusColor[r.status] || 'gray'
-                const sigColor = r.status === 'fake_bts' ? 'var(--red)' : r.status === 'suspect' ? 'var(--amber)' : r.status === 'normal' ? 'var(--green)' : 'var(--text-muted)'
+                const sigColor = r.status === 'fake_bts' ? 'var(--red)' : r.status === 'normal' ? 'var(--green)' : 'var(--text-muted)'
                 return (
                   <tr key={r.id || r.ts + i} style={{ animation: i === 0 ? 'fadeInRow 1s ease' : 'none' }}
                     onMouseEnter={e => e.currentTarget.style.background='var(--bg)'}
@@ -212,7 +206,7 @@ export default function LiveMonitoring() {
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.rsrq != null && r.rsrq !== '' ? `${r.rsrq} dB` : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.frekuensi != null && r.frekuensi !== '' ? `${r.frekuensi} MHz` : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border)' }}>{r.operator || '-'}</td>
-                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 500, color: sigColor, borderBottom: '1px solid var(--border)' }}>{r.status === 'fake_bts' ? 'Fake BTS' : r.status === 'suspect' ? 'Suspect' : r.status === 'normal' ? 'Normal' : '-'}</td>
+                    <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 500, color: sigColor, borderBottom: '1px solid var(--border)' }}>{r.status === 'fake_bts' ? 'Fake BTS' : r.status === 'normal' ? 'Normal' : '-'}</td>
                     <td style={{ padding: '9px 12px', fontSize: 12, fontWeight: 600, color: sigColor, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{r.confidence != null && r.confidence !== '' ? `${Number(r.confidence).toFixed(1)}%` : '-'}</td>
                     <td style={{ padding: '9px 12px', borderBottom: '1px solid var(--border)' }}><Badge color={sc}>{statusLabel[r.status] || r.status || 'Unknown'}</Badge></td>
                   </tr>
@@ -228,7 +222,6 @@ export default function LiveMonitoring() {
         <CardHeader title="Grafik Sinyal Real-Time"
           action={<div className="live-action-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, fontSize: 12, color: 'var(--text-muted)', marginLeft: 'auto' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#dc2626', display: 'inline-block', borderRadius: 1 }} />Fake BTS</span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#d97706', display: 'inline-block', borderRadius: 1 }} />Suspect</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#16a34a', display: 'inline-block', borderRadius: 1 }} />Real BTS</span>
           </div>}
         />

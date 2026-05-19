@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Download, Loader2, ChevronDown, Check, X } from 'lucide-react'
 import { PageHeader } from '../components/ui'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 
 function ElegantSelect({ value, onChange, options }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -169,7 +170,7 @@ function MultiSelect({ selectedOptions, onChange, options }) {
 }
 
 const EXPORTS = [
-  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Suspect, Fake) beserta koordinat.' },
+  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Fake) beserta koordinat.' },
   { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID) yang pernah tersambung ke perangkat ilegal.' },
 ]
 
@@ -214,6 +215,9 @@ export default function Laporan() {
   const [typeFilter, setTypeFilter] = useState(['all']) // Diubah menjadi array
   const [exportingId, setExportingId] = useState(null)
 
+  const { user } = useAuth()
+  const isAdmin = user?.user_metadata?.access_role === 'admin'
+
   const handleExport = async (reportId) => {
     setExportingId(reportId)
     try {
@@ -255,10 +259,12 @@ export default function Laporan() {
   return (
     <div>
       <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
-      <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
-        <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
-        <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'suspect',label:'Suspect'},{value:'normal',label:'Normal'}]} />
-      </div>
+      {isAdmin && (
+        <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+          <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
+          <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'normal',label:'Normal'}]} />
+        </div>
+      )}
 
       <style>{`
         .export-card { display: flex; align-items: center; gap: 16px; }
@@ -270,26 +276,34 @@ export default function Laporan() {
         }
       `}</style>
 
-      {EXPORTS.map((ex) => (
-        <div key={ex.id} className="export-card" style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', padding:20, marginBottom:14 }}>
-          <div className="export-info">
-            <div style={{ width:48, height:48, borderRadius:12, background:ex.iconBg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, flexShrink:0 }}>{ex.icon}</div>
-            <div>
-              <div style={{ fontSize:14, fontWeight:600, color:'var(--text-primary)', marginBottom:4 }}>{ex.title}</div>
-              <div style={{ fontSize:12.5, color:'var(--text-muted)', lineHeight:1.5 }}>{ex.desc}</div>
+      {isAdmin ? (
+        EXPORTS.map((ex) => (
+          <div key={ex.id} className="export-card" style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', padding:20, marginBottom:14 }}>
+            <div className="export-info">
+              <div style={{ width:48, height:48, borderRadius:12, background:ex.iconBg, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, flexShrink:0 }}>{ex.icon}</div>
+              <div>
+                <div style={{ fontSize:14, fontWeight:600, color:'var(--text-primary)', marginBottom:4 }}>{ex.title}</div>
+                <div style={{ fontSize:12.5, color:'var(--text-muted)', lineHeight:1.5 }}>{ex.desc}</div>
+              </div>
+            </div>
+            <div className="export-btn-wrap">
+              <button 
+                onClick={() => handleExport(ex.id)} 
+                disabled={exportingId === ex.id}
+                style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'8px 16px', borderRadius:7, background:'var(--green-light)', color:'var(--green)', border:'1px solid rgba(22,163,74,0.2)', fontSize:12.5, fontWeight:500, cursor: exportingId === ex.id ? 'not-allowed' : 'pointer', opacity: exportingId === ex.id ? 0.7 : 1 }}>
+                {exportingId === ex.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />} 
+                {exportingId === ex.id ? 'Mengunduh...' : 'Unduh CSV (Excel)'}
+              </button>
             </div>
           </div>
-          <div className="export-btn-wrap">
-            <button 
-              onClick={() => handleExport(ex.id)} 
-              disabled={exportingId === ex.id}
-              style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'8px 16px', borderRadius:7, background:'var(--green-light)', color:'var(--green)', border:'1px solid rgba(22,163,74,0.2)', fontSize:12.5, fontWeight:500, cursor: exportingId === ex.id ? 'not-allowed' : 'pointer', opacity: exportingId === ex.id ? 0.7 : 1 }}>
-              {exportingId === ex.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />} 
-              {exportingId === ex.id ? 'Mengunduh...' : 'Unduh CSV (Excel)'}
-            </button>
-          </div>
+        ))
+      ) : (
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '40px 20px', textAlign: 'center' }}>
+          <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 20 }}>🔒</div>
+          <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, marginTop: 0 }}>Akses Dibatasi</h3>
+          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0 }}>Fitur Ekspor Laporan (CSV) hanya tersedia untuk akun dengan hak akses <strong>Administrator</strong>.</p>
         </div>
-      ))}
+      )}
     </div>
   )
 }

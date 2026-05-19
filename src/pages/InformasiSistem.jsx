@@ -1,5 +1,5 @@
 // src/pages/InformasiSistem.jsx
-import { useNavigate } from 'react-router-dom'
+import { useEffect } from 'react' 
 import { Info, ExternalLink, CheckCircle } from 'lucide-react'
 import { Badge, PageHeader, CardHeader } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
@@ -24,7 +24,6 @@ const COMPONENTS = [
 const statusLabel = { green: 'Online', amber: 'Partial', red: 'Offline' }
 
 export default function InformasiSistem() {
-  const navigate = useNavigate()
   const { user } = useAuth()
   const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Pengguna'
 
@@ -32,7 +31,7 @@ export default function InformasiSistem() {
     <div>
       <PageHeader
         title="Informasi Sistem"
-        sub="Status komponen dan tautan penting sistem FakeBTS Shield."
+        sub="Status komponen dan tautan penting sistem FakeBTS."
       />
 
       <style>{`

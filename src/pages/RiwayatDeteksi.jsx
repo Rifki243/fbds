@@ -297,6 +297,10 @@ const generatePDF = async (record) => {
     <div>
       <PageHeader title="Riwayat Deteksi" sub="Log seluruh kejadian Fake BTS yang telah terdeteksi oleh sistem ML." />
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+<<<<<<< HEAD
+=======
+        <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'}]} />
+>>>>>>> 374a01015ccfe37f2d50ccc8ab2e32576b77a3c6
         <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'all',label:'Semua Waktu'}]} />
         <ElegantSelect value={opFilter} onChange={setOpFilter} options={[
           {value:'all',label:'Semua Operator'},

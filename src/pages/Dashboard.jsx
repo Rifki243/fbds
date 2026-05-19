@@ -283,15 +283,13 @@ export default function Dashboard() {
       <PageHeader title="Dashboard Utama" sub="Pantau BTS dan ancaman Fake BTS secara real-time." />
 
       {/* Metric cards */}
-      <div className="dash-metrics">
-        <div onClick={() => setActiveListType('total')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="Klik untuk lihat daftar"   color="green" icon={Radio} />
-        </div>
-        <div onClick={() => setActiveListType('devices')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="Klik untuk lihat daftar"  color="blue"  icon={Smartphone} />
-        </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
+        <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="+2 dari jam lalu"   color="green" icon={Radio} />
         <div onClick={() => setActiveListType('fake_bts')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Fake BTS Aktif Terdeteksi"        value={metrics.fake} sub="⚠ Klik untuk lihat target"  color="red"   icon={AlertTriangle} />
+          <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Klik utk lihat target"  color="red"   icon={AlertTriangle} />
+        </div>
+        <div onClick={() => setActiveListType('suspect')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
+          <MetricCard label="BTS Suspect"           value={metrics.suspect} sub="🔍 Klik utk lihat target" color="amber" icon={Shield} />
         </div>
       </div>
 

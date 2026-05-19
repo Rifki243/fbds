@@ -259,12 +259,19 @@ export default function Laporan() {
   return (
     <div>
       <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
+<<<<<<< HEAD
       {isAdmin && (
         <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
           <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
           <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'normal',label:'Normal'}]} />
         </div>
       )}
+=======
+      <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
+        <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />
+        <MultiSelect selectedOptions={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'},{value:'normal',label:'Normal'}]} />
+      </div>
+>>>>>>> 374a01015ccfe37f2d50ccc8ab2e32576b77a3c6
 
       <style>{`
         .export-card { display: flex; align-items: center; gap: 16px; }

@@ -36,6 +36,8 @@ export default function Dashboard() {
   const [mapFilter, setMapFilter] = useState('all') // State baru untuk filter peta
   const markerRefs = useRef({}) // Menyimpan referensi/kendali dari setiap titik marker BTS
   const uniqueImsisRef = useRef(new Set()) // Menyimpan daftar IMSI unik yang terdampak
+  const uniqueCellsRef = useRef(new Set()) // Menyimpan daftar Cell ID unik
+  const uniqueFakeCellsRef = useRef(new Set()) // Menyimpan daftar Cell ID Fake unik
   const [activeListType, setActiveListType] = useState(null) // State untuk memunculkan modal daftar target
   const [userLocation, setUserLocation] = useState(null) // State untuk menyimpan lokasi GPS pengguna
 
@@ -129,45 +131,54 @@ export default function Dashboard() {
     // 1. Ambil data asli dari Supabase saat halaman pertama kali dimuat
     const fetchMetrics = async () => {
       const [
-        { count: totalCount },
-        { count: fakeCount },
+        { data: allCellsData }, // Ambil data semua BTS untuk hitung unique Cell ID
         { data: devicesData }, // Diubah untuk mengambil data IMSI guna dihitung uniknya
         { data: mapThreats }, // [BARU] Ambil khusus data ancaman 
         { data: mapGeneral }, // [BARU] Ambil data terbaru secara umum
         { data: imsiData },
         { data: alertsData }
       ] = await Promise.all([
-        // 1. Total BTS Terdeteksi: Hanya akumulasi Fake BTS secara keseluruhan (All Time)
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'fake_bts'),
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null'),
-        // 3. Ambil list IMSI dari ancaman saja untuk dihitung uniknya
+        // Ambil semua cell_id dan status untuk menghitung Total BTS berdasarkan Cell ID Unik
+        supabase.from('bts_readings').select('cell_id, status, incident_status'),
         supabase.from('bts_readings').select('imsi').eq('status', 'fake_bts').not('imsi', 'is', null),
         
-        // 1. Ambil KHUSUS data ancaman di peta (agar tidak pernah hilang meski tertimpa 100+ data normal di database)
         supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(50),
-        // 2. Ambil 100 data terbaru secara umum untuk digambar di peta (Kecualikan yang sudah diselesaikan)
         supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(100),
-        // Ambil 6 data IMSI terbaru untuk tabel Device Tracker
+        
         supabase.from('bts_readings').select('*').not('imsi', 'is', null).order('created_at', { ascending: false }).limit(6),
-        // Ambil 5 data ancaman terbaru untuk panel Alert (Kecualikan yang sudah diselesaikan)
         supabase.from('bts_readings').select('*').eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(5)
       ])
 
+      if (allCellsData) {
+        uniqueCellsRef.current.clear()
+        uniqueFakeCellsRef.current.clear()
+        allCellsData.forEach(row => {
+          if (row.cell_id) {
+            uniqueCellsRef.current.add(row.cell_id)
+            // Hanya hitung Fake BTS yang belum diselesaikan (resolved)
+            if (row.status === 'fake_bts' && row.incident_status !== 'resolved') {
+              uniqueFakeCellsRef.current.add(row.cell_id)
+            }
+          }
+        })
+      }
+
       if (devicesData) {
+        uniqueImsisRef.current.clear()
         devicesData.forEach(d => uniqueImsisRef.current.add(d.imsi))
       }
 
       setMetrics({
-        total: totalCount || 0,
-        fake: fakeCount || 0,
+        total: uniqueCellsRef.current.size,
+        fake: uniqueFakeCellsRef.current.size,
         devices: uniqueImsisRef.current.size
       })
 
       if (mapThreats || mapGeneral) {
-        // Gabungkan data ancaman dan umum, lalu hilangkan duplikat ID jika ada yang bentrok
+        // Gabungkan data ancaman dan umum, lalu hilangkan duplikat BERDASARKAN CELL_ID
         const mergedMap = new Map()
-        if (mapGeneral) mapGeneral.forEach(b => mergedMap.set(b.id, b))
-        if (mapThreats) mapThreats.forEach(b => mergedMap.set(b.id, b))
+        if (mapGeneral) mapGeneral.forEach(b => mergedMap.set(b.cell_id || b.id, b))
+        if (mapThreats) mapThreats.forEach(b => mergedMap.set(b.cell_id || b.id, b))
         
         const combined = Array.from(mergedMap.values())
         
@@ -197,17 +208,37 @@ export default function Dashboard() {
           isNewDevice = true
         }
 
+        let isNewCell = false
+        let isNewFakeCell = false
+        const cellId = payload.new.cell_id
+        
+        if (cellId) {
+          if (!uniqueCellsRef.current.has(cellId)) {
+            uniqueCellsRef.current.add(cellId)
+            isNewCell = true
+          }
+          if (isThreat && !uniqueFakeCellsRef.current.has(cellId)) {
+            uniqueFakeCellsRef.current.add(cellId)
+            isNewFakeCell = true
+          }
+        } else {
+          isNewCell = true
+          if (isThreat) isNewFakeCell = true
+        }
+
         setMetrics(prev => ({
-          total: isThreat ? prev.total + 1 : prev.total, // Hanya bertambah jika statusnya ancaman
-          fake: payload.new.status === 'fake_bts' ? prev.fake + 1 : prev.fake,
+          total: isNewCell ? prev.total + 1 : prev.total,
+          fake: isNewFakeCell ? prev.fake + 1 : prev.fake,
           devices: isNewDevice ? prev.devices + 1 : prev.devices // Hanya bertambah jika HP (IMSI) ini belum pernah terdata sebelumnya
         }))
 
         // Gambar titik baru di peta jika data memiliki koordinat
         if (payload.new.latitude && payload.new.longitude) {
           setBtsList(prev => {
-            const combined = [payload.new, ...prev]
-            // 1. Amankan data ancaman (Fake/Suspect) agar tidak ikut terpotong
+            // Hapus data lama dengan cell_id yang sama agar titik di peta tidak dobel
+            const filteredPrev = prev.filter(b => (b.cell_id || b.id) !== (payload.new.cell_id || payload.new.id))
+            const combined = [payload.new, ...filteredPrev]
+            // 1. Amankan data ancaman (Fake BTS) agar tidak ikut terpotong
             const threats = combined.filter(b => b.status === 'fake_bts')
             const normals = combined.filter(b => b.status !== 'fake_bts')
             
@@ -223,7 +254,7 @@ export default function Dashboard() {
           setImsiList(prev => [payload.new, ...prev].slice(0, 6))
         }
 
-        // Tambahkan ke panel Alert jika statusnya fake_bts atau suspect
+        // Tambahkan ke panel Alert jika statusnya fake_bts
         if (payload.new.status === 'fake_bts') {
           setAlertList(prev => [{ ...payload.new, isNew: true }, ...prev].slice(0, 5))
         }
@@ -259,7 +290,7 @@ export default function Dashboard() {
   const statusColor = (s) => ({ real: 'green', fake: 'red' }[s])
 
   // --- KALKULASI THREAT LEVEL DINAMIS ---
-  // 1. Zona Risiko: Persentase (Fake + Suspect) dibandingkan Total BTS
+  // 1. Zona Risiko: Persentase Fake BTS dibandingkan Total BTS
   const safeTotal = metrics.total > 0 ? metrics.total : 1
   const riskZonePct = Math.min(100, Math.round((metrics.fake / safeTotal) * 100))
   // 2. Integritas Jaringan: 100% dikurangi risiko
@@ -283,16 +314,15 @@ export default function Dashboard() {
       <PageHeader title="Dashboard Utama" sub="Pantau BTS dan ancaman Fake BTS secara real-time." />
 
       {/* Metric cards */}
-      <div className="dash-metrics">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <div onClick={() => setActiveListType('total')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="Klik untuk lihat daftar"   color="green" icon={Radio} />
+          <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="📡 Klik utk lihat semua"   color="green" icon={Radio} />
+        </div>
+        <div onClick={() => setActiveListType('devices')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
+          <MetricCard label="Device Terdampak"      value={metrics.devices} sub="🔍 Klik utk lihat list" color="blue" icon={Smartphone} />
         </div>
         <div onClick={() => setActiveListType('fake_bts')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Fake BTS Aktif Terdeteksi"        value={metrics.fake} sub="⚠ Klik untuk lihat target"  color="red"   icon={AlertTriangle} />
-        </div>
-        
-        <div onClick={() => setActiveListType('devices')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Device Terpengaruh"    value={metrics.devices} sub="Klik untuk lihat daftar"  color="blue"  icon={Smartphone} />
+          <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Klik utk lihat target"  color="red"   icon={AlertTriangle} />
         </div>
       </div>
 
@@ -486,7 +516,7 @@ export default function Dashboard() {
 
             {/* Legend */}
             <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
-              {[['#16a34a','BTS Asli'],['#dc2626','Fake BTS']].map(([c,l]) => (
+              {[['#16a34a','BTS Asli'],['#3b82f6','Device Terdampak'],['#dc2626','Fake BTS']].map(([c,l]) => (
                 <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--text-secondary)' }}>
                   <span style={{ width: 10, height: 10, borderRadius: '50%', background: c, display: 'inline-block' }} />
                   {l}
@@ -587,8 +617,8 @@ export default function Dashboard() {
                     </div>
                   )
                 })()
-              ) : btsList.filter(b => (activeListType === 'total' ? b.status === 'fake_bts' : b.status === activeListType) && b.incident_status !== 'resolved').length > 0 ? (
-                btsList.filter(b => (activeListType === 'total' ? b.status === 'fake_bts' : b.status === activeListType) && b.incident_status !== 'resolved').map((bts, idx) => (
+              ) : btsList.filter(b => (activeListType === 'total' ? true : b.status === activeListType) && b.incident_status !== 'resolved').length > 0 ? (
+                btsList.filter(b => (activeListType === 'total' ? true : b.status === activeListType) && b.incident_status !== 'resolved').map((bts, idx) => (
                   <div key={bts.id || idx}
                        onClick={() => {
                          setActiveListType(null); // Tutup modal

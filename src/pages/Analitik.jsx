@@ -1,10 +1,12 @@
 
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Doughnut, Bar, Line } from 'react-chartjs-2'
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Filler, Tooltip, Legend } from 'chart.js'
 import { BarChart2 } from 'lucide-react'
 import { ProgressBar, PageHeader, CardHeader } from '../components/ui'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Filler, Tooltip, Legend)
 

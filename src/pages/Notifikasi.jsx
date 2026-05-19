@@ -47,7 +47,7 @@ export default function Notifikasi() {
         tagColor: 'var(--green)',
         tagBg: 'var(--green-light)',
         title: `Ancaman Diselesaikan — Cell ${r.cell_id || 'Unknown'}`,
-        body: `Tim lapangan telah menandai perangkat ilegal di koordinat ${r.latitude || '-'}, ${r.longitude || '-'} sebagai "Selesai". Area kembali aman.`,
+        body: `Tim lapangan telah menandai perangkat ilegal di koordinat ${r.enb_lat || '-'}, ${r.enb_lon || '-'} sebagai "Selesai". Area kembali aman.`,
         date: new Date(timeToUse).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }).replace(',', ' ·'),
         timestamp: new Date(timeToUse).getTime()
       })

@@ -123,7 +123,7 @@ const generatePDF = async (record) => {
       ['Cell ID / MOC', record.cell_id != null ? String(record.cell_id) : '-'],
       ['Operator', record.operator ? String(record.operator) : '-'],
       // Beri spasi kosong setelah \n agar tabel menyediakan ruang untuk baris kedua
-      ['Location (Lat, Lng)', record.latitude && record.longitude ? `${record.latitude}, ${record.longitude}\n ` : '-'],
+      ['Location (Lat, Lng)', record.enb_lat && record.enb_lon ? `${record.enb_lat}, ${record.enb_lon}\n ` : '-'],
       ['RSRP / RSRQ', `${record.rsrp || '-'} dBm / ${record.rsrq || '-'} dB`],
       
       // Data Analisis (Sesuai PDF Contoh)
@@ -132,8 +132,8 @@ const generatePDF = async (record) => {
     ],
     didDrawCell: (data) => {
       // Tempelkan area klik "tak kasat mata" di atas sel tersebut
-      if (data.section === 'body' && data.row.index === 7 && data.column.index === 1 && record.latitude && record.longitude) {
-        const url = `https://www.google.com/maps?q=${record.latitude},${record.longitude}`;
+      if (data.section === 'body' && data.row.index === 7 && data.column.index === 1 && record.enb_lat && record.enb_lon) {
+        const url = `https://www.google.com/maps?q=${record.enb_lat},${record.enb_lon}`;
         
         // Kalkulasi panjang teks untuk membatasi area klik
         doc.setFontSize(10); // Gunakan font ukuran 10 (standar body tabel)
@@ -267,7 +267,7 @@ const generatePDF = async (record) => {
       const TELEGRAM_TOKEN = "TOKEN_DARI_BOTFATHER" // Masukkan Token Bot Anda di sini
       const TELEGRAM_CHAT_ID = "-100123456789"      // Masukkan ID Grup Anda di sini
       
-      const pesan = `✅ *ANCAMAN TELAH DISELESAIKAN* ✅\n\n📍 *Cell ID:* \`${targetLog.cell_id || 'Unknown'}\`\n👮 *Tindakan:* Perangkat ilegal di koordinat ${targetLog.latitude || '-'}, ${targetLog.longitude || '-'} telah ditangani. Sistem kembali aman.`
+      const pesan = `✅ *ANCAMAN TELAH DISELESAIKAN* ✅\n\n📍 *Cell ID:* \`${targetLog.cell_id || 'Unknown'}\`\n👮 *Tindakan:* Perangkat ilegal di koordinat ${targetLog.enb_lat || '-'}, ${targetLog.enb_lon || '-'} telah ditangani. Sistem kembali aman.`
       
       fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {
         method: 'POST',
@@ -330,7 +330,7 @@ const generatePDF = async (record) => {
                 const safeId  = r.id ? String(r.id) : String(index)
                 const shortId = `EVT-${safeId.split('-')[0].toUpperCase()}`
                 const dateStr = r.created_at ? new Date(r.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '-'
-                const locStr  = r.latitude && r.longitude ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}` : '-'
+            const locStr  = r.enb_lat && r.enb_lon ? `${Number(r.enb_lat).toFixed(4)}, ${Number(r.enb_lon).toFixed(4)}` : '-'
                 // Ambil status dari database, jika belum diset, gunakan default (active/investigating)
                 const evStatus = r.incident_status || 'active'
 

@@ -47,7 +47,7 @@ export default function Dashboard() {
 
   // Mengambil data Menara Fisik secara Asynchronous (Siap untuk API sesungguhnya)
   useEffect(() => {
-    if (!selectedBTS || !selectedBTS.latitude || !selectedBTS.longitude) {
+    if (!selectedBTS || !selectedBTS.enb_lat || !selectedBTS.enb_lon) {
       setNearestTowers([])
       return
     }
@@ -57,8 +57,8 @@ export default function Dashboard() {
       setIsLoadingTowers(true)
       let apiSuccess = false // Flag untuk melacak apakah API berhasil
       try {
-        const lat = selectedBTS.latitude
-        const lng = selectedBTS.longitude
+        const lat = selectedBTS.enb_lat
+        const lng = selectedBTS.enb_lon
         
         // === 🚀 TEMPAT MASUKIN API BENERAN ===
         // Mengambil Token dengan aman dari file .env
@@ -98,8 +98,8 @@ export default function Dashboard() {
         // === FALLBACK SIMULASI ===
         // Dijalankan jika API gagal (baik karena error jaringan, proxy down, atau limit)
         if (!apiSuccess) {
-          const lat = selectedBTS.latitude
-          const lng = selectedBTS.longitude
+          const lat = selectedBTS.enb_lat
+          const lng = selectedBTS.enb_lon
           const providers = ['Telkomsel', 'Indosat Ooredoo Hutchison', 'XL Smart']
           const towers = []
           for (let i = 1; i <= 3; i++) {
@@ -142,8 +142,8 @@ export default function Dashboard() {
         supabase.from('bts_readings').select('id, cell_id, status, incident_status'),
         supabase.from('bts_readings').select('imsi').eq('status', 'fake_bts').not('imsi', 'is', null),
         
-        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(50),
-        supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(100),
+        supabase.from('bts_readings').select('*').not('enb_lat', 'is', null).not('enb_lon', 'is', null).eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(50),
+        supabase.from('bts_readings').select('*').not('enb_lat', 'is', null).not('enb_lon', 'is', null).or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(100),
         
         supabase.from('bts_readings').select('*').not('imsi', 'is', null).order('created_at', { ascending: false }).limit(6),
         supabase.from('bts_readings').select('*').eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(5)
@@ -232,7 +232,7 @@ export default function Dashboard() {
         }))
 
         // Gambar titik baru di peta jika data memiliki koordinat
-        if (payload.new.latitude && payload.new.longitude) {
+        if (payload.new.enb_lat && payload.new.enb_lon) {
           setBtsList(prev => {
             // Hapus data lama dengan cell_id yang sama agar titik di peta tidak dobel
             const filteredPrev = prev.filter(b => (b.cell_id || b.id) !== (payload.new.cell_id || payload.new.id))
@@ -385,7 +385,7 @@ export default function Dashboard() {
                   <CircleMarker
                     key={bts.id}
                     ref={(ref) => { if (ref) markerRefs.current[bts.id] = ref }}
-                    center={[bts.latitude, bts.longitude]}
+                    center={[bts.enb_lat, bts.enb_lon]}
                     radius={bts.status === 'normal' ? 8 : 10}
                     pathOptions={{
                       color: markerColor[bts.status] || '#94a3b8',
@@ -587,11 +587,11 @@ export default function Dashboard() {
                     <div key={dev.imsi || idx}
                          onClick={() => {
                            setActiveListType(null); // Tutup modal
-                           if (mapInstance && dev.latitude && dev.longitude) {
+                       if (mapInstance && dev.enb_lat && dev.enb_lon) {
                              if (mapFilter !== 'all' && mapFilter !== dev.status) setMapFilter('all');
                              mapInstance.closePopup();
                              setSelectedBTS(dev);
-                             mapInstance.flyTo([dev.latitude, dev.longitude], 16, { duration: 1.5 });
+                         mapInstance.flyTo([dev.enb_lat, dev.enb_lon], 16, { duration: 1.5 });
                              mapInstance.once('moveend', () => {
                                const targetMarker = markerRefs.current[dev.id];
                                if (targetMarker) targetMarker.openPopup();
@@ -621,13 +621,13 @@ export default function Dashboard() {
                   <div key={bts.id || idx}
                        onClick={() => {
                          setActiveListType(null); // Tutup modal
-                         if (mapInstance && bts.latitude && bts.longitude) {
+                     if (mapInstance && bts.enb_lat && bts.enb_lon) {
                            // Ubah filter kembali ke semua jika sebelumnya di-filter agar target pasti muncul di map
                            if (mapFilter !== 'all' && mapFilter !== bts.status) setMapFilter('all');
                            mapInstance.closePopup();
                            setSelectedBTS(bts);
                            // Terbang menuju titik koordinat dengan animasi
-                           mapInstance.flyTo([bts.latitude, bts.longitude], 16, { duration: 1.5 });
+                       mapInstance.flyTo([bts.enb_lat, bts.enb_lon], 16, { duration: 1.5 });
                            // Buka pop-up otomatis setelah selesai terbang
                            mapInstance.once('moveend', () => {
                              const targetMarker = markerRefs.current[bts.id];
@@ -640,7 +640,7 @@ export default function Dashboard() {
                        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)' }}>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Cell ID: {bts.cell_id || 'Unknown'}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>Loc: {bts.latitude?.toFixed(5)}, {bts.longitude?.toFixed(5)}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>Loc: {bts.enb_lat?.toFixed(5)}, {bts.enb_lon?.toFixed(5)}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>RSRP: <strong style={{color: 'var(--text-primary)'}}>{bts.rsrp} dBm</strong></div>
                     </div>
                     <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--accent2)', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--accent2-light)', padding: '6px 10px', borderRadius: 6 }}>
@@ -728,8 +728,8 @@ function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs, onSelectBTS
         const bounds = mapInstance.getBounds()
         const currentList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
         const offScreen = currentList.filter(bts => {
-          if (bts.status !== 'fake_bts' || !bts.latitude || !bts.longitude) return false
-          return !bounds.contains([bts.latitude, bts.longitude])
+          if (bts.status !== 'fake_bts' || !bts.enb_lat || !bts.enb_lon) return false
+          return !bounds.contains([bts.enb_lat, bts.enb_lon])
         })
 
         if (offScreen.length > 0) {
@@ -739,7 +739,7 @@ function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs, onSelectBTS
           const cx = size.x / 2; const cy = size.y / 2
 
           const newPointers = offScreen.map(bts => {
-            const pt = mapInstance.latLngToContainerPoint([bts.latitude, bts.longitude])
+            const pt = mapInstance.latLngToContainerPoint([bts.enb_lat, bts.enb_lon])
             const dx = pt.x - cx; const dy = pt.y - cy
             const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI
             let tX = 1, tY = 1
@@ -776,7 +776,7 @@ function EdgePointers({ mapInstance, btsList, mapFilter, markerRefs, onSelectBTS
               e.stopPropagation()
               mapInstance.closePopup()
               if (onSelectBTS) onSelectBTS(ptr.bts)
-              mapInstance.flyTo([ptr.bts.latitude, ptr.bts.longitude], 15, { duration: 1.5 })
+          mapInstance.flyTo([ptr.bts.enb_lat, ptr.bts.enb_lon], 15, { duration: 1.5 })
               mapInstance.once('moveend', () => {
                 const targetMarker = markerRefs.current[ptr.bts.id]
                 if (targetMarker) targetMarker.openPopup()

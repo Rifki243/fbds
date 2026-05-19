@@ -138,8 +138,8 @@ export default function Dashboard() {
         { data: imsiData },
         { data: alertsData }
       ] = await Promise.all([
-        // Ambil semua cell_id dan status untuk menghitung Total BTS berdasarkan Cell ID Unik
-        supabase.from('bts_readings').select('cell_id, status, incident_status'),
+        // Ambil semua id, cell_id dan status untuk menghitung Total BTS berdasarkan Cell ID Unik
+        supabase.from('bts_readings').select('id, cell_id, status, incident_status'),
         supabase.from('bts_readings').select('imsi').eq('status', 'fake_bts').not('imsi', 'is', null),
         
         supabase.from('bts_readings').select('*').not('latitude', 'is', null).not('longitude', 'is', null).eq('status', 'fake_bts').or('incident_status.neq.resolved,incident_status.is.null').order('created_at', { ascending: false }).limit(50),
@@ -153,11 +153,13 @@ export default function Dashboard() {
         uniqueCellsRef.current.clear()
         uniqueFakeCellsRef.current.clear()
         allCellsData.forEach(row => {
-          if (row.cell_id) {
-            uniqueCellsRef.current.add(row.cell_id)
+          // Gunakan id sebagai fallback jika cell_id kosong agar tidak hilang dari hitungan
+          const targetCellId = row.cell_id || row.id
+          if (targetCellId) {
+            uniqueCellsRef.current.add(targetCellId)
             // Hanya hitung Fake BTS yang belum diselesaikan (resolved)
             if (row.status === 'fake_bts' && row.incident_status !== 'resolved') {
-              uniqueFakeCellsRef.current.add(row.cell_id)
+              uniqueFakeCellsRef.current.add(targetCellId)
             }
           }
         })
@@ -210,7 +212,7 @@ export default function Dashboard() {
 
         let isNewCell = false
         let isNewFakeCell = false
-        const cellId = payload.new.cell_id
+        const cellId = payload.new.cell_id || payload.new.id
         
         if (cellId) {
           if (!uniqueCellsRef.current.has(cellId)) {
@@ -221,9 +223,6 @@ export default function Dashboard() {
             uniqueFakeCellsRef.current.add(cellId)
             isNewFakeCell = true
           }
-        } else {
-          isNewCell = true
-          if (isThreat) isNewFakeCell = true
         }
 
         setMetrics(prev => ({

@@ -62,7 +62,6 @@ function ElegantSelect({ value, onChange, options }) {
 
 export default function RiwayatDeteksi() {
   const [logs, setLogs] = useState([])
-  const [typeFilter, setTypeFilter] = useState('all')
   const [timeFilter, setTimeFilter] = useState('all')
   const [opFilter, setOpFilter]     = useState('all')
   const [resolveConfirm, setResolveConfirm] = useState(null) // Menyimpan ID data yang akan diselesaikan
@@ -281,12 +280,7 @@ const generatePDF = async (record) => {
   // --- LOGIKA FILTER ---
   let filtered = logs
 
-  // 1. Filter Tipe (Fake BTS / Suspect)
-  if (typeFilter !== 'all') {
-    filtered = filtered.filter(r => r.status === typeFilter)
-  }
-  
-  // 2. Filter Waktu (7 Hari, 30 Hari)
+  // 1. Filter Waktu (7 Hari, 30 Hari)
   if (timeFilter !== 'all') {
     const days = parseInt(timeFilter, 10)
     const cutoff = new Date()
@@ -303,7 +297,6 @@ const generatePDF = async (record) => {
     <div>
       <PageHeader title="Riwayat Deteksi" sub="Log seluruh kejadian Fake BTS yang telah terdeteksi oleh sistem ML." />
       <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
-        <ElegantSelect value={typeFilter} onChange={setTypeFilter} options={[{value:'all',label:'Semua Tipe'},{value:'fake_bts',label:'Fake BTS'}]} />
         <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'all',label:'Semua Waktu'}]} />
         <ElegantSelect value={opFilter} onChange={setOpFilter} options={[
           {value:'all',label:'Semua Operator'},

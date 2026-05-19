@@ -85,6 +85,7 @@ export default function SignUp() {
       fullName:   form.fullName,
       operatorId: form.operatorId,
       role:       formatRoleTitleCase(form.role),
+      access_role: 'user', // Default hak akses adalah user biasa
     })
     setLoading(false)
 

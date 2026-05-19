@@ -14,6 +14,9 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElemen
 const formatDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export default function Analitik() {
+  const { user } = useAuth()
+  const isAdmin = user?.user_metadata?.access_role === 'admin'
+
   // State untuk menyimpan data grafik
   const [pieData, setPieData] = useState({
     labels: ['Fake BTS', 'BTS Asli'],
@@ -35,6 +38,8 @@ export default function Analitik() {
   const [isDark, setIsDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark')
 
   useEffect(() => {
+    // Jangan fetch data jika bukan admin
+    if (!isAdmin) return
     const fetchData = async () => {
       // 1. Fetch data total untuk Pie Chart
       const [
@@ -110,7 +115,7 @@ export default function Analitik() {
       .subscribe()
 
     return () => supabase.removeChannel(channel)
-  }, [])
+  }, [isAdmin])
 
   // Render ulang grafik saat tema berubah agar Chart.js membaca warna CSS variable yang baru
   useEffect(() => {
@@ -134,6 +139,20 @@ export default function Analitik() {
   }
   const scaleOpts = { ...baseOpts, scales: { x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } }, y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 }, stepSize: 1 } } } }
 
+  if (!isAdmin) {
+    return (
+      <div>
+        <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi sinyal BTS terdeteksi." />
+        <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '40px 20px', textAlign: 'center', marginTop: 16 }}>
+          <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 20 }}>🔒</div>
+          <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, marginTop: 0 }}>Akses Dibatasi</h3>
+          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0 }}>
+            Halaman <strong>Analitik Sinyal</strong> hanya tersedia untuk akun dengan hak akses <strong>Administrator</strong>.
+          </p>
+        </div>
+      </div>
+    )
+  }
   return (
     <div>
       <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi sinyal BTS terdeteksi." />

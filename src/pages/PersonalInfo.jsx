@@ -1,8 +1,38 @@
+import { useState } from 'react'
 import { Upload } from 'lucide-react'
+import { PageHeader } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
 
 export default function PersonalInfo() {
+  const { user } = useAuth()
+  const meta = user?.user_metadata || {}
+
+  // State untuk menghubungkan data form dengan Supabase
+  const [form, setForm] = useState({
+    fullName: meta.fullName || meta.full_name || '',
+    operatorId: meta.operatorId || meta.operator_id || '',
+    divisi: meta.divisi || '',
+    org: meta.org || '',
+    email: user?.email || '',
+    phone: meta.phone || '',
+    linkedin: meta.linkedin || '',
+    region: meta.region || ''
+  })
+
+  const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }))
+
+  // Fungsi untuk mendapatkan inisial nama secara otomatis (contoh: "Danindra Agni" menjadi "DA")
+  const getInitials = (name) => {
+    if (!name) return 'U'
+    const parts = name.trim().split(' ')
+    if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase()
+    return parts[0].substring(0, 2).toUpperCase()
+  }
+
   return (
-    <div className="pi-page-wrapper">
+    <div>
+      <PageHeader title="Personal Information" sub="Kelola informasi personal dan akun Anda." />
+      <div className="pi-page-wrapper">
       <style>{`
         .pi-page-wrapper {
           --bg-dark: rgb(15, 23, 42);
@@ -14,8 +44,9 @@ export default function PersonalInfo() {
           --accent-coral-hover: rgb(225, 29, 72);
 
           background-color: var(--bg-dark);
-          min-height: 100vh;
-          padding: 40px 20px;
+          border-radius: 16px;
+          padding: 16px 20px;
+          margin-top: 8px;
           font-family: 'DM Sans', sans-serif;
         }
         .pi-container {
@@ -151,14 +182,14 @@ export default function PersonalInfo() {
       <div className="pi-container">
         <header className="pi-header">
           <div className="pi-avatar-container">
-            <div className="pi-avatar">DA</div>
+            <div className="pi-avatar">{getInitials(form.fullName)}</div>
             <button className="pi-btn-outline">
               <Upload size={12} /> Ubah Foto
             </button>
           </div>
           <div className="pi-user-info">
-            <div className="pi-user-name">Danindra Agni Pradipa</div>
-            <div className="pi-user-id">ID Operator: 1101223182</div>
+            <div className="pi-user-name">{form.fullName || 'Nama Pengguna'}</div>
+            <div className="pi-user-id">ID Operator: {form.operatorId || '—'}</div>
           </div>
         </header>
 
@@ -166,37 +197,37 @@ export default function PersonalInfo() {
           {/* Kolom Kiri */}
           <div className="pi-form-group">
             <label className="pi-label">Nama Lengkap</label>
-            <input className="pi-input" type="text" value="Danindra Agni Pradipa" />
+            <input className="pi-input" type="text" value={form.fullName} onChange={set('fullName')} placeholder="Masukkan nama lengkap..." />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">ID Operator</label>
-            <input className="pi-input" type="text" value="1101223182" readOnly />
+            <input className="pi-input" type="text" value={form.operatorId} readOnly style={{ opacity: 0.7, cursor: 'not-allowed' }} />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">Divisi</label>
-            <input className="pi-input" type="text" placeholder="Masukkan divisi Anda..." />
+            <input className="pi-input" type="text" value={form.divisi} onChange={set('divisi')} placeholder="Masukkan divisi Anda..." />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">Instansi</label>
-            <input className="pi-input" type="text" placeholder="Masukkan instansi Anda..." />
+            <input className="pi-input" type="text" value={form.org} onChange={set('org')} placeholder="Masukkan instansi Anda..." />
           </div>
 
           {/* Kolom Kanan */}
           <div className="pi-form-group">
             <label className="pi-label">Email</label>
-            <input className="pi-input" type="email" value="danindraaa23@gmail.com" />
+            <input className="pi-input" type="email" value={form.email} readOnly style={{ opacity: 0.7, cursor: 'not-allowed' }} />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">Telepon</label>
-            <input className="pi-input" type="tel" placeholder="Masukkan nomor telepon..." />
+            <input className="pi-input" type="tel" value={form.phone} onChange={set('phone')} placeholder="Masukkan nomor telepon..." />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">LinkedIn URL</label>
-            <input className="pi-input" type="url" placeholder="Masukkan URL LinkedIn..." />
+            <input className="pi-input" type="url" value={form.linkedin} onChange={set('linkedin')} placeholder="Masukkan URL LinkedIn..." />
           </div>
           <div className="pi-form-group">
             <label className="pi-label">Wilayah Tugas</label>
-            <input className="pi-input" type="text" placeholder="Masukkan wilayah tugas..." />
+            <input className="pi-input" type="text" value={form.region} onChange={set('region')} placeholder="Masukkan wilayah tugas..." />
           </div>
         </form>
 
@@ -205,6 +236,7 @@ export default function PersonalInfo() {
           <button className="pi-btn-primary">Simpan Perubahan</button>
         </div>
       </div>
+    </div>
     </div>
   )
 }

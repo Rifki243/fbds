@@ -271,7 +271,7 @@ export default function PersonalInfo() {
             <div>
               <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{form.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                ID Operator: {form.id}{form.divisi ? ` · Divisi: ${form.divisi}` : ''}
+                {form.id}{form.divisi ? ` · ${form.divisi}` : ''}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button 

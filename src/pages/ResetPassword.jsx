@@ -39,8 +39,20 @@ export default function ResetPassword() {
   // Supabase mengirim token di URL hash (#access_token=...)
   // onAuthStateChange akan mendeteksi event PASSWORD_RECOVERY
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') setValid(true)
+    const hash = window.location.hash
+    const query = new URLSearchParams(window.location.search)
+    if (hash.includes('type=recovery') || query.has('code') || hash.includes('access_token')) {
+      setValid(true)
+    }
+
+    // Cek apakah sesi sudah terbentuk di latar belakang (Mencegah bug URL cepat bersih di Supabase)
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) setValid(true)
+    })
+
+    // Dengarkan event asli dari Supabase
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || session) setValid(true)
     })
     return () => subscription.unsubscribe()
   }, [])
@@ -61,7 +73,7 @@ export default function ResetPassword() {
 
     if (err) { setError(err.message); return }
     setSuccess(true)
-    setTimeout(() => navigate('/login'), 2500)
+    setTimeout(() => navigate('/dashboard'), 2500)
   }
 
   if (!validSession) {
@@ -91,7 +103,7 @@ export default function ResetPassword() {
               <CheckCircle size={26} style={{ color: '#16a34a' }} />
             </div>
             <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>Password Diperbarui!</h2>
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Mengalihkan ke halaman login...</p>
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>Mengalihkan ke dashboard...</p>
           </div>
       </div>
     )

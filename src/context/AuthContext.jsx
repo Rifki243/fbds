@@ -41,16 +41,24 @@ export function AuthProvider({ children }) {
     return { data, error }
   }
 
-  async function signIn({ operatorId, password }) {
-    // Panggil fungsi RPC di Supabase untuk mencari Email asli berdasarkan ID Operator
-    const { data: foundEmail, error: rpcError } = await supabase.rpc('get_email_by_operator_id', { op_id: operatorId })
-    
-    if (rpcError || !foundEmail) {
-      return { error: { message: 'User not found' } }
+  async function signIn({ email, operatorId, identifier, password }) {
+    // Ambil identifier apa pun yang dikirim dari form login
+    let loginId = (email || operatorId || identifier || '').trim()
+
+    // Jika input bukan format email (tidak mengandung @), anggap sebagai ID Operator
+    if (!loginId.includes('@')) {
+      // Cari email asli berdasarkan ID Operator melalui RPC
+      const { data: foundEmail, error: rpcError } = await supabase.rpc('get_email_by_operator_id', { op_id: loginId })
+      
+      if (rpcError || !foundEmail) {
+        return { error: { message: 'User not found' } }
+      }
+      // Ganti loginId dengan email yang ditemukan
+      loginId = foundEmail
     }
 
-    // Jika ketemu, gunakan Email tersebut untuk melakukan login Auth biasa
-    const { data, error } = await supabase.auth.signInWithPassword({ email: foundEmail, password })
+    // Lakukan login menggunakan email (baik email inputan langsung atau hasil pencarian ID)
+    const { data, error } = await supabase.auth.signInWithPassword({ email: loginId, password })
     return { data, error }
   }
 

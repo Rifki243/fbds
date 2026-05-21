@@ -63,7 +63,7 @@ export default function Layout() {
 
   const fullName   = user?.user_metadata?.full_name   || user?.email?.split('@')[0] || 'Pengguna'
   const operatorId = user?.user_metadata?.operator_id || '—'
-  const role       = user?.user_metadata?.role        || 'Operator'
+  const role       = user?.user_metadata?.access_role === 'admin' ? 'Admin' : 'User'
   const initials   = fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   const avatarUrl  = user?.user_metadata?.avatar_url
   const org        = user?.user_metadata?.org         || '—'
@@ -245,37 +245,35 @@ export default function Layout() {
 
         {/* Navigation */}
         <nav className={styles.nav}>
-          {NAV.map(group => (
-            <div key={group.section} className={styles.navSection}>
-              <div className={styles.navSectionLabel}>{group.section}</div>
-              {group.items.map(item => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `${styles.navItem} ${isActive ? styles.navItemActive : ''}`
-                  }
-                >
-                  <item.icon size={15} />
-                  <span>{item.label}</span>
-                  
-                  {/* KODE LAMA (DIKOMEN): */}
-                  {/* {item.badge && (
-                    <span className={`${styles.navBadge} ${item.badgeColor === 'green' ? styles.navBadgeGreen : styles.navBadgeRed}`}>
-                      {item.badge}
-                    </span>
-                  )} */}
+          {NAV.map(group => {
+            // Sembunyikan grup menu 'Analitik' jika jabatan bukan Admin
+            if (group.section === 'Analitik' && role !== 'Admin') return null;
+            
+            return (
+              <div key={group.section} className={styles.navSection}>
+                <div className={styles.navSectionLabel}>{group.section}</div>
+                {group.items.map(item => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `${styles.navItem} ${isActive ? styles.navItemActive : ''}`
+                    }
+                  >
+                    <item.icon size={15} />
+                    <span>{item.label}</span>
 
-                  {/* KODE BARU: (Mengganti badge bawaan dengan state threatCount dan notifCount) */}
-                  {item.badge && (item.to === '/riwayat' ? threatCount > 0 : item.to === '/notifikasi' ? notifCount > 0 : true) && (
-                    <span className={`${styles.navBadge} ${item.badgeColor === 'green' ? styles.navBadgeGreen : styles.navBadgeRed}`}>
-                      {item.to === '/riwayat' ? threatCount : item.to === '/notifikasi' ? notifCount : item.badge}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+                    {/* Menampilkan lencana (badge) peringatan jika ada ancaman */}
+                    {item.badge && (item.to === '/riwayat' ? threatCount > 0 : item.to === '/notifikasi' ? notifCount > 0 : true) && (
+                      <span className={`${styles.navBadge} ${item.badgeColor === 'green' ? styles.navBadgeGreen : styles.navBadgeRed}`}>
+                        {item.to === '/riwayat' ? threatCount : item.to === '/notifikasi' ? notifCount : item.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
 
         <div className={styles.sidebarFooter}>
@@ -360,9 +358,11 @@ export default function Layout() {
                   <button className={styles.dropdownItem} onClick={() => { navigate('/personal-info'); setDropOpen(false) }}>
                     <User size={14} /> Personal Information
                   </button>
-                  <button className={styles.dropdownItem} onClick={() => { navigate('/laporan'); setDropOpen(false) }}>
-                    <FileText size={14} /> Laporan &amp; Export
-                  </button>
+                  {role === 'Admin' && (
+                    <button className={styles.dropdownItem} onClick={() => { navigate('/laporan'); setDropOpen(false) }}>
+                      <FileText size={14} /> Laporan &amp; Export
+                    </button>
+                  )}
                   <div className={styles.dropdownDivider} />
                   <button className={`${styles.dropdownItem} ${styles.dropdownDanger}`} onClick={() => { setDropOpen(false); setLogoutConfirm(true); }}>
                     <LogOut size={14} /> Logout

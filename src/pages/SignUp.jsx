@@ -39,8 +39,8 @@ export default function SignUp() {
   const navigate    = useNavigate()
 
   const [form, setForm] = useState({
-    fullName: '', operatorId: '', role: '',
-    email: '', password: '', confirmPassword: '',
+    fullName: '', operatorId: '',
+    email: '', password: '', confirmPassword: ''
   })
   const [showPw, setShowPw]         = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
@@ -62,7 +62,6 @@ export default function SignUp() {
     const errs = {}
     if (!form.fullName.trim())           errs.fullName = 'Nama lengkap wajib diisi.'
     if (!form.operatorId.trim())         errs.operatorId = 'ID Operator wajib diisi.'
-    if (!form.role.trim())               errs.role = 'Jabatan wajib diisi.'
     if (!form.email.trim())              errs.email = 'Email wajib diisi.'
     else if (!/\S+@\S+\.\S+/.test(form.email)) errs.email = 'Format email tidak valid.'
     if (!form.password)                  errs.password = 'Password wajib diisi.'
@@ -84,8 +83,7 @@ export default function SignUp() {
       password:   form.password,
       fullName:   form.fullName,
       operatorId: form.operatorId,
-      role:       formatRoleTitleCase(form.role),
-      access_role: 'user', // Default hak akses adalah user biasa
+      role:       'USER',
     })
     setLoading(false)
 
@@ -172,16 +170,6 @@ export default function SignUp() {
                   value={form.operatorId} onChange={set('operatorId')} />
                 {fieldErrors.operatorId && <span className={s.fieldError}>{fieldErrors.operatorId}</span>}
               </div>
-            </div>
-
-            {/* Jabatan */}
-            <div className={s.formGroup}>
-              <label className={s.label}>Jabatan</label>
-              <input className={`${s.input} ${fieldErrors.role ? s.error : ''}`}
-                type="text" placeholder="Network Analyst"
-                value={form.role} onChange={set('role')} 
-                onBlur={() => setForm(f => ({ ...f, role: formatRoleTitleCase(f.role) }))} />
-              {fieldErrors.role && <span className={s.fieldError}>{fieldErrors.role}</span>}
             </div>
 
             {/* Email */}

@@ -271,7 +271,7 @@ export default function PersonalInfo() {
             <div>
               <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{form.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                {form.id} · {form.divisi || '—'}
+                {form.id}{form.divisi ? ` · ${form.divisi}` : ''}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button 
@@ -306,22 +306,27 @@ export default function PersonalInfo() {
           </div>
 
           {/* Form grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px 20px' }}>
-            <Field label="Nama Lengkap" value={form.name}  onChange={set('name')} onBlur={formatAndSet('name')} />
-            <Field label="ID Operator"  value={form.id}    readOnly />
-            <Field label="Divisi"       value={form.divisi} onChange={set('divisi')} onBlur={formatAndSet('divisi')} placeholder="—" />
-            <Field label="Instansi"     value={form.org}   onChange={set('org')} onBlur={formatAndSet('org')} placeholder="—" />
-          </div>
-
-          {/* Contact section */}
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '20px 0 12px', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
-            Informasi Kontak
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px 20px' }}>
-            <Field label="Email"          value={form.email}   onChange={set('email')} />
-            <Field label="Telepon"        value={form.phone}   onChange={set('phone')} />
-            <Field label="LinkedIn URL"   value={form.linkedin} onChange={set('linkedin')} />
-            <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} onBlur={formatAndSet('region')} placeholder="—" />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px 28px' }}>
+            {/* Kolom Kiri */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                Informasi Personal
+              </div>
+              <Field label="Nama Lengkap" value={form.name}  onChange={set('name')} onBlur={formatAndSet('name')} />
+              <Field label="ID Operator"  value={form.id}    readOnly />
+              <Field label="Divisi"       value={form.divisi} onChange={set('divisi')} onBlur={formatAndSet('divisi')} placeholder="—" />
+              <Field label="Instansi"     value={form.org}   onChange={set('org')} onBlur={formatAndSet('org')} placeholder="—" />
+            </div>
+            {/* Kolom Kanan */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                Informasi Kontak
+              </div>
+              <Field label="Email"          value={form.email}   readOnly />
+              <Field label="Telepon"        value={form.phone}   onChange={set('phone')} />
+              <Field label="LinkedIn URL"   value={form.linkedin} onChange={set('linkedin')} />
+              <Field label="Wilayah Tugas"  value={form.region}  onChange={set('region')} onBlur={formatAndSet('region')} placeholder="—" />
+            </div>
           </div>
 
           {/* Save button */}

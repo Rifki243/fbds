@@ -185,7 +185,7 @@ export default function LiveMonitoring() {
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr>{['Waktu','Cell ID','LAC','MCC','MNC','RSRP','RSRQ','Frekuensi','Operator','ML Prediksi','Confidence','Status'].map(h => (
+              <tr>{['Waktu','Cell ID','LAC','MCC','MNC','RSRP','RSRQ','ARFCN','Operator','ML Prediksi','Confidence','Status'].map(h => (
                 <th key={h} style={{ padding: '9px 12px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.4, textTransform: 'uppercase', background: 'var(--bg)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{h}</th>
               ))}</tr>
             </thead>

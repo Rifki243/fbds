@@ -413,7 +413,7 @@ export default function Dashboard() {
                         {selectedBTS?.id === bts.id && (isLoadingTowers || nearestTowers.length > 0) && (
                           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
                             {isLoadingTowers ? (
-                              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0', animation: 'pulse-dot 1.5s infinite' }}>Mencari menara (API)...</div>
+                              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0', animation: 'pulse-dot 1.5s infinite' }}>Mencari BTS...</div>
                             ) : (
                               <>
                                 <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>Infrastruktur Menara Sekitar:</div>

@@ -170,8 +170,8 @@ function MultiSelect({ selectedOptions, onChange, options }) {
 }
 
 const EXPORTS = [
-  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Parameter Seluler',     desc:'Seluruh data mentah hasil scan (Normal, Fake) beserta koordinat.' },
-  { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID) yang pernah tersambung ke perangkat ilegal.' },
+  { id: 'raw',      icon:'📡', iconBg:'var(--accent2-light)', title:'Raw Data Prediksi ML',           desc:'Seluruh hasil prediksi ML (Normal BTS/Fake BTS) beserta koordinat, confidence, dan reconstruction error.' },
+  { id: 'imsi',     icon:'📋', iconBg:'var(--amber-light)',   title:'Laporan Android ID & Device Terdampak',desc:'Daftar korban (Android ID/IMSI) yang terhubung ke Fake BTS, lengkap dengan data prediksi.' },
 ]
 
 // Fungsi sakti untuk mengubah JSON Array menjadi file CSV
@@ -221,28 +221,60 @@ export default function Laporan() {
   const handleExport = async (reportId) => {
     setExportingId(reportId)
     try {
-      let query = supabase.from('bts_readings').select('*').order('created_at', { ascending: false })
+      // Map typeFilter (status lama) ke label baru predictions_log
+      const labelMap = { 'fake_bts': 'Fake BTS', 'normal': 'Normal BTS' }
+      
+      let query = supabase
+        .from('predictions_log')
+        .select('id, created_at, predicted_at, cell_id, label, confidence, is_anomaly, reconstruction_error, pipeline_used, user_lat, user_lon, enb_lat, enb_lon, bts_reading_id, bts_readings(imsi, operator, lac, mcc, mnc, rsrp, rsrq, arfcn)')
+        .order('predicted_at', { ascending: false })
 
       // 1. Terapkan Filter Waktu
       if (timeFilter !== 'all') {
         const days = parseInt(timeFilter, 10)
         const cutoff = new Date()
         cutoff.setDate(cutoff.getDate() - days)
-        query = query.gte('created_at', cutoff.toISOString())
+        query = query.gte('predicted_at', cutoff.toISOString())
       }
 
-      // 2. Terapkan Filter Status Umum
+      // 2. Terapkan Filter Label (Fake BTS / Normal BTS)
       if (!typeFilter.includes('all') && typeFilter.length > 0) {
-        query = query.in('status', typeFilter)
+        const labels = typeFilter.map(f => labelMap[f] || f).filter(Boolean)
+        if (labels.length > 0) query = query.in('label', labels)
       }
 
       // 3. Terapkan Filter Spesifik per Jenis Laporan
       if (reportId === 'imsi') {
-        query = query.not('imsi', 'is', null) // Hanya tarik yang ada data IMSI korban
+        query = query.not('bts_reading_id', 'is', null) // Hanya yang punya referensi ke bts_readings
       }
 
       // Batasi maksimal 5000 baris agar browser tidak nge-hang saat export
-      const { data, error } = await query.limit(5000)
+      const { data: rawData, error } = await query.limit(5000)
+
+      // Flatten join fields sebelum CSV
+      const data = rawData?.map(p => ({
+        id: p.id,
+        predicted_at: p.predicted_at,
+        created_at: p.created_at,
+        cell_id: p.cell_id,
+        label: p.label,
+        confidence: p.confidence != null ? (Number(p.confidence) * 100).toFixed(2) + '%' : null,
+        is_anomaly: p.is_anomaly,
+        reconstruction_error: p.reconstruction_error,
+        pipeline_used: p.pipeline_used,
+        enb_lat: p.enb_lat,
+        enb_lon: p.enb_lon,
+        user_lat: p.user_lat,
+        user_lon: p.user_lon,
+        imsi: p.bts_readings?.imsi,
+        operator: p.bts_readings?.operator,
+        lac: p.bts_readings?.lac,
+        mcc: p.bts_readings?.mcc,
+        mnc: p.bts_readings?.mnc,
+        rsrp: p.bts_readings?.rsrp,
+        rsrq: p.bts_readings?.rsrq,
+        arfcn: p.bts_readings?.arfcn,
+      })) || []
       
       if (error) throw error
 
@@ -258,7 +290,7 @@ export default function Laporan() {
 
   return (
     <div>
-      <PageHeader title="Laporan & Export Data" sub="Ekspor data deteksi Fake BTS ke format CSV (Excel)." />
+      <PageHeader title="Laporan & Export Data" sub="Ekspor data prediksi ML dari predictions_log ke format CSV (Excel)." />
       {isAdmin && (
         <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
           <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />

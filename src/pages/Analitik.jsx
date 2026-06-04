@@ -46,8 +46,8 @@ export default function Analitik() {
         { count: fakeCount },
         { count: normalCount }
       ] = await Promise.all([
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'fake_bts'),
-        supabase.from('bts_readings').select('*', { count: 'exact', head: true }).eq('status', 'normal')
+        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('label', 'Fake BTS'),
+        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('label', 'Normal BTS')
       ])
 
       setPieData(prev => ({
@@ -72,21 +72,21 @@ export default function Analitik() {
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
       
       const { data: logs } = await supabase
-        .from('bts_readings')
-        .select('created_at, status')
-        .gte('created_at', thirtyDaysAgo.toISOString())
+        .from('predictions_log')
+        .select('predicted_at, label')
+        .gte('predicted_at', thirtyDaysAgo.toISOString())
 
       if (logs) {
         logs.forEach(row => {
-          const rowDateStr = formatDate(new Date(row.created_at))
+          const rowDateStr = formatDate(new Date(row.predicted_at || row.created_at))
           
           // Isi array 30 Hari
           const idx30 = last30Days.findIndex(d => d.dateStr === rowDateStr)
-          if (idx30 !== -1 && row.status === 'fake_bts') last30Days[idx30].fakeCount++
+          if (idx30 !== -1 && row.label === 'Fake BTS') last30Days[idx30].fakeCount++
 
           // Isi array 7 Hari
           const idx7 = last7Days.findIndex(d => d.dateStr === rowDateStr)
-          if (idx7 !== -1 && row.status === 'fake_bts') {
+          if (idx7 !== -1 && row.label === 'Fake BTS') {
             last7Days[idx7].fakeCount++
           }
         })
@@ -108,8 +108,8 @@ export default function Analitik() {
     fetchData()
 
     // 4. Dengarkan data baru agar grafik terupdate (Realtime)
-    const channel = supabase.channel('analitik-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
+    const channel = supabase.channel('analitik-predictions')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'predictions_log' }, payload => {
         fetchData() // Refresh chart jika ada data baru masuk
       })
       .subscribe()
@@ -142,7 +142,7 @@ export default function Analitik() {
   if (!isAdmin) {
     return (
       <div>
-        <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi sinyal BTS terdeteksi." />
+        <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi prediksi BTS (predictions_log)." />
         <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '40px 20px', textAlign: 'center', marginTop: 16 }}>
           <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 20 }}>🔒</div>
           <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, marginTop: 0 }}>Akses Dibatasi</h3>
@@ -155,7 +155,7 @@ export default function Analitik() {
   }
   return (
     <div>
-      <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi sinyal BTS terdeteksi." />
+      <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi prediksi BTS (predictions_log)." />
 
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:16, marginBottom:16 }}>
         <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>

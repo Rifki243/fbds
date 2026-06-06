@@ -59,7 +59,7 @@ export default function LiveMonitoring() {
       const [
         { data: tableData },
         { data: chartDataDB },
-        { count: anomalyCount }
+        { data: anomalyData }
       ] = await Promise.all([
         supabase.from('predictions_log')
           .select('*, bts_readings(imsi, operator, lac, mcc, mnc, rsrp, rsrq, arfcn)')
@@ -72,7 +72,7 @@ export default function LiveMonitoring() {
           .limit(MAX_CHART_POINTS),
 
         supabase.from('predictions_log')
-          .select('*', { count: 'exact', head: true })
+          .select('id, cell_id, bts_readings(incident_status)')
           .eq('label', 'Fake BTS')
       ])
 
@@ -106,7 +106,10 @@ export default function LiveMonitoring() {
         setChartKey(k => k + 1)
       }
 
-      if (anomalyCount !== null) setAnomaly(anomalyCount)
+      if (anomalyData) {
+        const activeCount = new Set(anomalyData.filter(d => d.bts_readings?.incident_status !== 'resolved').map(d => d.cell_id || d.id)).size
+        setAnomaly(activeCount)
+      }
     }
     fetchInitialData()
 
@@ -183,21 +186,10 @@ export default function LiveMonitoring() {
         }
       `}</style>
 
-      <PageHeader
-        title={<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          Live Monitoring
-          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--green)', fontWeight: 500 }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 1.5s infinite' }} />
-            LIVE
-          </span>
-        </span>}
-        sub="Data prediksi ML real-time dari Supabase (predictions_log)."
-      />
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <MetricCard label="Prediksi / Menit"       value={perMin}       sub="Paket/menit dari pipeline ML" color="blue"  icon={Database} />
-        <MetricCard label="Latensi DB"              value={latency+'ms'} sub="Supabase realtime"             color="green" icon={Activity} />
-        <MetricCard label="Anomali Terdeteksi"      value={anomaly}      sub="Sejak sesi ini dimulai"         color="red"   icon={AlertTriangle} />
+        <MetricCard label="Latensi DB"              value={latency+' ms'} sub="Supabase realtime"             color="green" icon={Activity} />
+        <MetricCard label="Anomali Terdeteksi"      value={anomaly}      sub="Belum diselesaikan"        color="red"   icon={AlertTriangle} />
         <MetricCard label="Cell BTS Terpantau"      value={cellsCount}   sub="Aktif dalam 1 menit terakhir"  color="amber" icon={Radio} />
       </div>
 
@@ -246,7 +238,7 @@ export default function LiveMonitoring() {
 
       {/* Signal chart */}
       <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
-        <CardHeader title="Grafik Sinyal Real-Time (RSRP dari BTS Readings)"
+        <CardHeader title="Grafik Sinyal Real-Time"
           action={<div className="live-action-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, fontSize: 12, color: 'var(--text-muted)', marginLeft: 'auto' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#dc2626', display: 'inline-block', borderRadius: 1 }} />Fake BTS</span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 12, height: 2, background: '#16a34a', display: 'inline-block', borderRadius: 1 }} />Normal BTS</span>

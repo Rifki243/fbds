@@ -31,9 +31,11 @@ export default function Dashboard() {
   const [imsiList, setImsiList] = useState([])
   const [alertList, setAlertList] = useState([])
   const [mapFilter, setMapFilter] = useState('all')
+  const [affectedDevicesList, setAffectedDevicesList] = useState([])
   const markerRefs = useRef({})
   const uniqueCellsRef = useRef(new Set())
   const uniqueFakeCellsRef = useRef(new Set())
+  const uniqueImsiRef = useRef(new Set())
   const [activeListType, setActiveListType] = useState(null)
   const [userLocation, setUserLocation] = useState(null)
 
@@ -108,7 +110,7 @@ export default function Dashboard() {
       ] = await Promise.all([
         // Semua prediksi untuk hitung metrics (cell_id unik, fake, device)
         supabase.from('predictions_log')
-          .select('id, cell_id, label, is_anomaly, bts_reading_id'),
+          .select('id, cell_id, label, is_anomaly, bts_reading_id, bts_readings(imsi, incident_status)'),
 
         // Ancaman (Fake BTS) aktif untuk peta
         supabase.from('predictions_log')
@@ -134,38 +136,58 @@ export default function Dashboard() {
           .order('predicted_at', { ascending: false })
           .limit(6),
 
-        // Alert terbaru (hanya Fake BTS)
+        // Alert terbaru (hanya Fake BTS, kita ambil 100 data untuk bahan grouping)
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, incident_status)')
+          .select('*, bts_readings(imsi, operator, rsrp, rsrq, sinr, incident_status)')
           .eq('label', 'Fake BTS')
           .order('predicted_at', { ascending: false })
-          .limit(5)
+          .limit(100)
       ])
 
       // Hitung metrics
       if (allPredictions) {
         uniqueCellsRef.current.clear()
         uniqueFakeCellsRef.current.clear()
+        uniqueImsiRef.current.clear()
         allPredictions.forEach(row => {
           const targetCellId = row.cell_id || row.id
           if (targetCellId) {
             uniqueCellsRef.current.add(targetCellId)
-            if (row.label === 'Fake BTS') {
+            if (row.label === 'Fake BTS' && row.bts_readings?.incident_status !== 'resolved') {
               uniqueFakeCellsRef.current.add(targetCellId)
             }
+          }
+          // Kumpulkan IMSI/Android ID unik khusus untuk yang terkena Fake BTS
+          if (row.label === 'Fake BTS' && row.bts_readings?.imsi && row.bts_readings?.incident_status !== 'resolved') {
+            uniqueImsiRef.current.add(row.bts_readings.imsi)
           }
         })
       }
 
-      // Hitung device terdampak dari IMSI unik pada prediksi Fake BTS
-      const fakeWithImsi = allPredictions?.filter(p => p.label === 'Fake BTS' && p.bts_reading_id) || []
-      const uniqueDevices = new Set(fakeWithImsi.map(p => p.bts_reading_id).filter(Boolean))
-
       setMetrics({
         total: uniqueCellsRef.current.size,
         fake: uniqueFakeCellsRef.current.size,
-        devices: uniqueDevices.size
+        devices: uniqueImsiRef.current.size
       })
+
+      // [Baru] Ambil daftar device terdampak dari data ancaman
+      if (mapThreats) {
+        const devicesMap = new Map()
+        mapThreats.forEach(row => {
+          if (row.bts_readings?.imsi) {
+            if (!devicesMap.has(row.bts_readings.imsi)) {
+              devicesMap.set(row.bts_readings.imsi, {
+                ...row,
+                imsi: row.bts_readings.imsi,
+                operator: row.bts_readings.operator,
+                incident_status: row.bts_readings.incident_status,
+              })
+            }
+          }
+        })
+        setAffectedDevicesList(Array.from(devicesMap.values())
+          .sort((a, b) => new Date(b.predicted_at || b.created_at) - new Date(a.predicted_at || a.created_at)))
+      }
 
       // Gabungkan data peta (ancaman + umum)
       if (mapThreats || mapGeneral) {
@@ -202,13 +224,27 @@ export default function Dashboard() {
       }
 
       if (alertsData) {
-        setAlertList(alertsData.map(p => ({
-          ...p,
-          rsrp: p.bts_readings?.rsrp,
-          rsrq: p.bts_readings?.rsrq,
-          incident_status: p.bts_readings?.incident_status,
-          status: 'fake_bts',
-        })))
+        const alertMap = new Map()
+        alertsData.forEach(p => {
+          // Filter agar alert yang statusnya 'resolved' tidak dimunculkan di panel Alert Terbaru
+          if (p.bts_readings?.incident_status !== 'resolved') {
+            const key = p.cell_id || 'Unknown'
+            if (!alertMap.has(key)) {
+              alertMap.set(key, {
+                ...p,
+                rsrp: p.bts_readings?.rsrp,
+                rsrq: p.bts_readings?.rsrq,
+                sinr: p.bts_readings?.sinr,
+                incident_status: p.bts_readings?.incident_status,
+                status: 'fake_bts',
+                count: 1
+              })
+            } else {
+              alertMap.get(key).count += 1
+            }
+          }
+        })
+        setAlertList(Array.from(alertMap.values()).slice(0, 5))
       }
     }
     fetchMetrics()
@@ -223,7 +259,7 @@ export default function Dashboard() {
         // Fetch detail dari bts_readings jika ada bts_reading_id
         let btsDetail = {}
         if (p.bts_reading_id) {
-          const { data } = await supabase.from('bts_readings').select('imsi, operator, lac, rsrp, rsrq, incident_status').eq('id', p.bts_reading_id).single()
+          const { data } = await supabase.from('bts_readings').select('imsi, operator, lac, rsrp, rsrq, sinr, incident_status').eq('id', p.bts_reading_id).single()
           if (data) btsDetail = data
         }
 
@@ -243,6 +279,20 @@ export default function Dashboard() {
           setMetrics(prev => ({ ...prev, fake: prev.fake + 1 }))
         }
 
+        // Update realtime untuk IMSI/Android ID unik
+        if (isThreat && btsDetail.imsi && !uniqueImsiRef.current.has(btsDetail.imsi)) {
+          uniqueImsiRef.current.add(btsDetail.imsi)
+          setMetrics(prev => ({ ...prev, devices: uniqueImsiRef.current.size }))
+        }
+
+        // Update realtime untuk daftar device terdampak
+        if (isThreat && btsDetail.imsi) {
+          setAffectedDevicesList(prev => {
+            const filtered = prev.filter(d => d.imsi !== btsDetail.imsi)
+            return [enriched, ...filtered]
+          })
+        }
+
         if (p.enb_lat && p.enb_lon) {
           setBtsList(prev => {
             const filteredPrev = prev.filter(b => (b.cell_id || b.id) !== (p.cell_id || p.id))
@@ -259,8 +309,20 @@ export default function Dashboard() {
           setImsiList(prev => [enriched, ...prev].slice(0, 6))
         }
 
-        if (isThreat) {
-          setAlertList(prev => [{ ...enriched, isNew: true }, ...prev].slice(0, 5))
+        if (isThreat && btsDetail.incident_status !== 'resolved') {
+          setAlertList(prev => {
+            const key = enriched.cell_id || 'Unknown'
+            const existingIdx = prev.findIndex(a => (a.cell_id || 'Unknown') === key)
+            let newList = [...prev]
+            if (existingIdx !== -1) {
+              const existing = newList[existingIdx]
+              newList.splice(existingIdx, 1)
+              newList.unshift({ ...enriched, count: existing.count + 1, isNew: true })
+            } else {
+              newList.unshift({ ...enriched, count: 1, isNew: true })
+            }
+            return newList.slice(0, 5)
+          })
         }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
@@ -305,8 +367,6 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Dashboard Utama" sub="Pantau BTS dan ancaman Fake BTS secara real-time." />
-
       {/* Metric cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <div onClick={() => setActiveListType('total')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
@@ -384,7 +444,10 @@ export default function Dashboard() {
                       weight: bts.label === 'Fake BTS' ? 2.5 : 1.5,
                     }}
                     eventHandlers={{ 
-                      click: () => setSelectedBTS(bts),
+                    click: (e) => {
+                      setSelectedBTS(bts)
+                      e.target.openPopup()
+                    },
                       popupclose: () => { if (selectedBTS?.id === bts.id) setSelectedBTS(null) }
                     }}
                   >
@@ -395,7 +458,6 @@ export default function Dashboard() {
                           <div><b>Operator:</b> {bts.operator || 'UNKNOWN'}</div>
                           <div><b>Cell ID:</b> {bts.cell_id || '-'}</div>
                           <div><b>Label:</b> <span style={{ color: markerColor[bts.label] || '#94a3b8', fontWeight: 600 }}>{bts.label || 'UNKNOWN'}</span></div>
-                          <div><b>Confidence:</b> {bts.confidence != null ? `${Number(bts.confidence * 100).toFixed(1)}%` : '-'}</div>
                           <div><b>RSRP:</b> {bts.rsrp != null ? `${bts.rsrp} dBm` : '-'}</div>
                           <div><b>RSRQ:</b> {bts.rsrq != null ? `${bts.rsrq} dB` : '-'}</div>
                         </div>
@@ -425,7 +487,39 @@ export default function Dashboard() {
                 ))}
                 {filteredBtsList.filter(b => b.label === 'Normal BTS').map(bts => (
                   <Circle key={bts.id+'-cov'} center={[bts.enb_lat, bts.enb_lon]} radius={800}
-                    pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.04, weight: 0.8, dashArray: '6 4' }} />
+                    interactive={false}
+                    pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.04, weight: 0.8, dashArray: '6 4', interactive: false }} />
+                ))}
+
+                {affectedDevicesList.filter(d => d.user_lat && d.user_lon && d.enb_lat && d.enb_lon).map((device) => (
+                  <Polyline
+                    key={`link-${device.imsi}`}
+                    positions={[[device.user_lat, device.user_lon], [device.enb_lat, device.enb_lon]]}
+                    interactive={false}
+                    pathOptions={{ color: '#dc2626', weight: 1.5, dashArray: '4 4', opacity: 0.5, interactive: false }}
+                  />
+                ))}
+
+                {affectedDevicesList.filter(d => d.user_lat && d.user_lon).map((device) => (
+                  <CircleMarker
+                    key={`device-${device.imsi}`}
+                    ref={(ref) => { if (ref) markerRefs.current[`device-${device.imsi}`] = ref }}
+                    center={[device.user_lat, device.user_lon]}
+                    radius={6}
+                    pathOptions={{ color: '#ffffff', fillColor: '#3b82f6', fillOpacity: 1, weight: 1.5 }}
+                    eventHandlers={{ click: (e) => e.target.openPopup() }}
+                  >
+                    <Popup autoPan={false} className="popup-tembus">
+                      <div style={{ fontFamily: 'DM Sans, sans-serif', minWidth: 150 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: '#3b82f6', marginBottom: 6 }}>Device Terdampak</div>
+                        <div style={{ fontSize: 11.5, lineHeight: 1.8 }}>
+                          <div><b>Android ID:</b> {device.imsi || 'Unknown'}</div>
+                          <div><b>Operator:</b> {device.operator || '-'}</div>
+                          <div><b>Terkoneksi ke Cell:</b> <strong style={{ color: 'var(--red)' }}>{device.cell_id}</strong></div>
+                        </div>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
                 ))}
                 
                 {selectedBTS && nearestTowers.map(tower => (
@@ -457,7 +551,8 @@ export default function Dashboard() {
                       [selectedBTS.enb_lat, selectedBTS.enb_lon],
                       [target.latitude, target.longitude]
                     ]}
-                    pathOptions={{ color: '#3b82f6', weight: 2, dashArray: '4 6', opacity: 0.7 }}
+                    interactive={false}
+                    pathOptions={{ color: '#3b82f6', weight: 2, dashArray: '4 6', opacity: 0.7, interactive: false }}
                   />
                 ))}
               </MapContainer>
@@ -513,15 +608,16 @@ export default function Dashboard() {
           <CardHeader title="Alert Terbaru" icon={AlertTriangle} action={<CardAction onClick={() => navigate('/notifikasi')}>Lihat semua</CardAction>} />
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {alertList.length > 0 ? alertList.map((a, i) => {
-              const timeStr = new Date(a.predicted_at || a.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+              const timeStr = new Date(a.predicted_at || a.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
               return (
                 <AlertRow 
                   key={a.id || i} 
                   level={'crit'} 
                   title={`Fake BTS — Cell ${a.cell_id || 'Unknown'}`} 
-                  desc={`RSRP/RSRQ: ${a.rsrp != null ? a.rsrp : '-'} dBm / ${a.rsrq != null ? a.rsrq : '-'} dB · ML Conf: ${a.confidence != null ? (Number(a.confidence) * 100).toFixed(1) : 0}%`} 
+                  desc={`RSRP: ${a.rsrp != null ? a.rsrp : '-'} dBm | RSRQ: ${a.rsrq != null ? a.rsrq : '-'} dB | SINR: ${a.sinr != null ? a.sinr : '-'} dB`} 
                   time={timeStr} 
                   isNew={a.isNew || false} 
+                  count={a.count}
                 />
               )
             }) : (
@@ -558,39 +654,81 @@ export default function Dashboard() {
             </div>
             
             <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }} className="custom-table-scroll">
-              {btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').length > 0 ? (
-                btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').map((bts, idx) => (
-                  <div key={bts.id || idx}
-                       onClick={() => {
-                         setActiveListType(null)
-                         if (mapInstance && bts.enb_lat && bts.enb_lon) {
-                           if (mapFilter !== 'all' && mapFilter !== bts.status) setMapFilter('all')
-                           mapInstance.closePopup()
-                           setSelectedBTS(bts)
-                           mapInstance.flyTo([bts.enb_lat, bts.enb_lon], 16, { duration: 1.5 })
-                           mapInstance.once('moveend', () => {
-                             const targetMarker = markerRefs.current[bts.id]
-                             if (targetMarker) targetMarker.openPopup()
-                           })
-                         }
-                       }}
-                       style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 8, cursor: 'pointer', transition: 'all 0.2s', background: 'var(--bg)' }}
-                       onMouseEnter={e => { e.currentTarget.style.borderColor = bts.label === 'Fake BTS' ? 'var(--red)' : 'var(--border)'; e.currentTarget.style.background = 'var(--white)' }}
-                       onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)' }}>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Cell ID: {bts.cell_id || 'Unknown'}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>Loc: {bts.enb_lat?.toFixed(5)}, {bts.enb_lon?.toFixed(5)}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Label: <strong style={{color: bts.label === 'Fake BTS' ? 'var(--red)' : 'var(--green)'}}>{bts.label}</strong></div>
+              {activeListType === 'devices' ? (
+                // Tampilan untuk daftar Device Terdampak
+                affectedDevicesList.length > 0 ? (
+                  affectedDevicesList.map((device, idx) => (
+                    <div key={device.id || idx}
+                         onClick={() => {
+                           setActiveListType(null)
+                           const targetLat = device.user_lat || device.enb_lat
+                           const targetLon = device.user_lon || device.enb_lon
+                           if (mapInstance && targetLat && targetLon) {
+                             if (mapFilter !== 'all' && mapFilter !== 'fake_bts') setMapFilter('all')
+                             mapInstance.closePopup()
+                             setSelectedBTS(device)
+                             mapInstance.flyTo([targetLat, targetLon], 16, { duration: 1.5 })
+                             mapInstance.once('moveend', () => {
+                               const targetMarkerId = (device.user_lat && device.user_lon) ? `device-${device.imsi}` : device.id
+                               const targetMarker = markerRefs.current[targetMarkerId]
+                               if (targetMarker) targetMarker.openPopup()
+                             })
+                           }
+                         }}
+                         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 8, cursor: 'pointer', transition: 'all 0.2s', background: 'var(--bg)' }}
+                         onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--blue)'; e.currentTarget.style.background = 'var(--white)' }}
+                         onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)' }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Android ID: {device.imsi || 'Unknown'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>Operator: {device.operator || 'Unknown'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Terdeteksi di Cell: <strong style={{color: 'var(--red)'}}>{device.cell_id}</strong></div>
+                      </div>
+                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--accent2)', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--accent2-light)', padding: '6px 10px', borderRadius: 6 }}>
+                        <MapPin size={12} /> Fly to Map
+                      </div>
                     </div>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--accent2)', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--accent2-light)', padding: '6px 10px', borderRadius: 6 }}>
-                      <MapPin size={12} /> Fly to Map
-                    </div>
+                  ))
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '30px 20px', color: 'var(--text-muted)', fontSize: 13 }}>
+                    Tidak ada device terdampak yang tercatat saat ini.
                   </div>
-                ))
+                )
               ) : (
-                <div style={{ textAlign: 'center', padding: '30px 20px', color: 'var(--text-muted)', fontSize: 13 }}>
-                  Tidak ada data yang tersedia saat ini.
-                </div>
+                // Tampilan untuk daftar BTS (Total & Fake)
+                btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').length > 0 ? (
+                  btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').map((bts, idx) => (
+                    <div key={bts.id || idx}
+                         onClick={() => {
+                           setActiveListType(null)
+                           if (mapInstance && bts.enb_lat && bts.enb_lon) {
+                             if (mapFilter !== 'all' && mapFilter !== bts.status) setMapFilter('all')
+                             mapInstance.closePopup()
+                             setSelectedBTS(bts)
+                             mapInstance.flyTo([bts.enb_lat, bts.enb_lon], 16, { duration: 1.5 })
+                             mapInstance.once('moveend', () => {
+                               const targetMarker = markerRefs.current[bts.id]
+                               if (targetMarker) targetMarker.openPopup()
+                             })
+                           }
+                         }}
+                         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 8, marginBottom: 8, cursor: 'pointer', transition: 'all 0.2s', background: 'var(--bg)' }}
+                         onMouseEnter={e => { e.currentTarget.style.borderColor = bts.label === 'Fake BTS' ? 'var(--red)' : 'var(--border)'; e.currentTarget.style.background = 'var(--white)' }}
+                         onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg)' }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Cell ID: {bts.cell_id || 'Unknown'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>Loc: {bts.enb_lat?.toFixed(5)}, {bts.enb_lon?.toFixed(5)}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>Label: <strong style={{color: bts.label === 'Fake BTS' ? 'var(--red)' : 'var(--green)'}}>{bts.label}</strong></div>
+                      </div>
+                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--accent2)', display: 'flex', alignItems: 'center', gap: 4, background: 'var(--accent2-light)', padding: '6px 10px', borderRadius: 6 }}>
+                        <MapPin size={12} /> Fly to Map
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '30px 20px', color: 'var(--text-muted)', fontSize: 13 }}>
+                    Tidak ada data yang tersedia saat ini.
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -600,7 +738,7 @@ export default function Dashboard() {
   )
 }
 
-function AlertRow({ level, title, desc, time, isNew }) {
+function AlertRow({ level, title, desc, time, isNew, count }) {
   const colors = { crit: { bg: 'var(--red-light)', color: 'var(--red)' }, warn: { bg: 'var(--amber-light)', color: 'var(--amber)' }, info: { bg: 'var(--accent2-light)', color: 'var(--accent2)' } }
   const c = colors[level]
   return (
@@ -615,7 +753,10 @@ function AlertRow({ level, title, desc, time, isNew }) {
         <AlertTriangle size={13} style={{ color: c.color }} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>{title}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)' }}>{title}</div>
+          {count > 1 && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--red)', background: 'var(--red-light)', padding: '2px 6px', borderRadius: 10 }}>{count}x</span>}
+        </div>
         <div style={{ fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{desc}</div>
       </div>
       <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontFamily: 'DM Mono, monospace', marginTop: 2 }}>{time}</div>

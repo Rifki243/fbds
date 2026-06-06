@@ -29,11 +29,6 @@ export default function InformasiSistem() {
 
   return (
     <div>
-      <PageHeader
-        title="Informasi Sistem"
-        sub="Status komponen dan tautan penting sistem FakeBTS."
-      />
-
       <style>{`
         .sys-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; margin-bottom: 16px; }
         @media (max-width: 900px) { .sys-grid { grid-template-columns: 1fr; } }

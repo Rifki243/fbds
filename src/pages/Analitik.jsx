@@ -137,12 +137,11 @@ export default function Analitik() {
     layout: { padding: { top: 20 } }, // Mendorong chart ke bawah agar tidak mepet garis atas
     plugins: { legend: { position: 'bottom', labels: { color: textColor, font: { size: 11 }, padding: 17.5 } } } // Membuka jarak antara chart dan legend
   }
-  const scaleOpts = { ...baseOpts, scales: { x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } }, y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 }, stepSize: 1 } } } }
+  const scaleOpts = { ...baseOpts, scales: { x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } }, y: { beginAtZero: true, grace: '10%', grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 }, precision: 0 } } } }
 
   if (!isAdmin) {
     return (
       <div>
-        <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi prediksi BTS (predictions_log)." />
         <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', padding: '40px 20px', textAlign: 'center', marginTop: 16 }}>
           <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 20 }}>🔒</div>
           <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, marginTop: 0 }}>Akses Dibatasi</h3>
@@ -155,8 +154,6 @@ export default function Analitik() {
   }
   return (
     <div>
-      <PageHeader title="Analitik Sinyal" sub="Analisis performa ML dan distribusi prediksi BTS (predictions_log)." />
-
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))', gap:16, marginBottom:16 }}>
         <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>
           <CardHeader title="Distribusi Deteksi" />
@@ -181,8 +178,8 @@ export default function Analitik() {
       <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>
         <CardHeader title="Tren Deteksi Fake BTS (30 Hari)" />
         <div style={{ padding:'10px 18px 18px' }}>
-          <div style={{ height:200, position:'relative' }}>
-        <Line key={chartKey} data={trendData} options={{ ...scaleOpts, plugins:{ legend:{ display:false } }, scales:{ x:{ grid:{ display:false }, ticks:{ color: textColor, font:{ size:10 }, maxRotation:45, maxTicksLimit:10 } }, y:{ grid:{ color: gridColor }, ticks:{ color: textColor, font:{ size:11 }, stepSize:1 } } } }} />
+          <div style={{ height:260, position:'relative' }}>
+            <Line key={chartKey} data={trendData} options={{ ...scaleOpts, plugins:{ legend:{ display:false } }, scales:{ x:{ grid:{ display:false }, ticks:{ color: textColor, font:{ size:10 }, maxRotation:45, maxTicksLimit:10 } }, y:{ beginAtZero: true, grace: '10%', grid:{ color: gridColor }, ticks:{ color: textColor, font:{ size:11 }, precision: 0 } } } }} />
           </div>
         </div>
       </div>

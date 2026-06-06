@@ -117,11 +117,6 @@ export default function Notifikasi() {
 
   return (
     <div>
-      <PageHeader
-        title="Notifikasi & Alert"
-        sub="Pemberitahuan penting terkait sistem dan aktivitas deteksi Fake BTS."
-      />
-      
       {/* Container dengan max-height dan scrollbar (menampung ~5 item) */}
       <div className="notif-container" style={{ maxHeight: '620px', overflowY: 'auto', paddingRight: '6px', paddingBottom: '10px' }}>
         {notifs.map((item, index) => (

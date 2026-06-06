@@ -290,7 +290,6 @@ export default function Laporan() {
 
   return (
     <div>
-      <PageHeader title="Laporan & Export Data" sub="Ekspor data prediksi ML dari predictions_log ke format CSV (Excel)." />
       {isAdmin && (
         <div style={{ display:'flex', gap:10, marginBottom:16, flexWrap:'wrap' }}>
           <ElegantSelect value={timeFilter} onChange={setTimeFilter} options={[{value:'7',label:'7 Hari Terakhir'},{value:'30',label:'30 Hari'},{value:'90',label:'3 Bulan'},{value:'all',label:'Semua Data'}]} />

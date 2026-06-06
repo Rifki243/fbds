@@ -354,7 +354,7 @@ export default function Layout() {
           <div className={styles.topbarRight}>
             <div className={styles.sysChip} title={isMLActive ? "ML Model merespon dan memprediksi dengan baik" : "Tidak ada prediksi masuk dalam 5 menit terakhir. ML mungkin mati atau tidak ada data sensor masuk."}>
               <span className={`${styles.chipDot} ${isMLActive ? styles.green : styles.amber}`} style={{ animation: isMLActive ? 'pulse-dot 2s infinite' : 'none' }} />
-              <span className={styles.sysChipText}>{isMLActive ? 'ML Model Aktif' : 'ML Standby'}</span>
+              <span className={styles.sysChipText}>{isMLActive ? 'Server Aktif' : 'Server Idle'}</span>
             </div>
             
             {/* KODE LAMA (DIKOMEN): */}

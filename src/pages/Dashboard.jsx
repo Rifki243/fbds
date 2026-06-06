@@ -41,6 +41,7 @@ export default function Dashboard() {
 
   const [nearestTowers, setNearestTowers] = useState([])
   const [isLoadingTowers, setIsLoadingTowers] = useState(false)
+  const [isMLActive, setIsMLActive] = useState(true)
 
   // Fetch Menara Fisik saat BTS dipilih
   useEffect(() => {
@@ -333,6 +334,30 @@ export default function Dashboard() {
     return () => supabase.removeChannel(channel)
   }, [])
 
+  // Cek Status ML Model (Waktu Prediksi Terakhir) untuk badge di Peta
+  useEffect(() => {
+    const checkMLStatus = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('predictions_log')
+          .select('predicted_at, created_at')
+          .order('predicted_at', { ascending: false })
+          .limit(1)
+        
+        if (!error && data && data.length > 0) {
+          const lastTime = new Date(data[0].predicted_at || data[0].created_at).getTime()
+          const diffMins = (Date.now() - lastTime) / (1000 * 60)
+          setIsMLActive(diffMins <= 5)
+        } else {
+          setIsMLActive(false)
+        }
+      } catch (err) {}
+    }
+    checkMLStatus()
+    const interval = setInterval(checkMLStatus, 15000)
+    return () => clearInterval(interval)
+  }, [])
+
   // GPS pengguna
   useEffect(() => {
     if (navigator.geolocation) {
@@ -557,9 +582,9 @@ export default function Dashboard() {
                 ))}
               </MapContainer>
               {/* ML badge overlay */}
-              <div style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 900, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
-                <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 2s infinite' }} />
-                ML Model Aktif
+              <div title={isMLActive ? "ML Model merespon dan memprediksi dengan baik" : "Tidak ada prediksi masuk dalam 5 menit terakhir."} style={{ position: 'absolute', bottom: 12, right: 12, zIndex: 900, background: 'var(--white)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 500, boxShadow: 'var(--shadow-sm)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: isMLActive ? 'var(--green)' : 'var(--amber)', display: 'inline-block', animation: isMLActive ? 'pulse-dot 2s infinite' : 'none' }} />
+                {isMLActive ? 'Server Aktif' : 'Server Idle'}
               </div>
 
               <EdgePointers mapInstance={mapInstance} btsList={btsList} mapFilter={mapFilter} markerRefs={markerRefs} onSelectBTS={setSelectedBTS} />

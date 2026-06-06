@@ -17,6 +17,9 @@ export default function LiveMonitoring() {
   const [anomaly, setAnomaly] = useState(0)
   const [cellsCount, setCellsCount] = useState(0)
   const [isDark, setIsDark]   = useState(() => document.documentElement.getAttribute('data-theme') === 'dark')
+  const [lastUpdate, setLastUpdate] = useState('-')
+  const [streamStatus, setStreamStatus] = useState('Menghubungkan...')
+  const [isStreaming, setIsStreaming] = useState(false)
 
   const chartLabels = useRef(Array(MAX_CHART_POINTS).fill(''))
   const fakeData    = useRef(Array(MAX_CHART_POINTS).fill(null))
@@ -33,6 +36,9 @@ export default function LiveMonitoring() {
       const next = [{ ...record, ts }, ...prev]
       return next.slice(0, MAX_ROWS)
     })
+
+    // Perbarui waktu 'Last Update' setiap kali ada data baru yang masuk
+    setLastUpdate(new Date().toLocaleTimeString('id-ID'))
 
     if (record.label === 'Fake BTS') setAnomaly(prev => prev + 1)
 
@@ -91,6 +97,11 @@ export default function LiveMonitoring() {
           sinr: r.bts_readings?.sinr,
           arfcn: r.bts_readings?.arfcn,
         })))
+        
+        // Set 'Last Update' awal berdasarkan data terbaru dari DB
+        if (tableData.length > 0) {
+          setLastUpdate(new Date(tableData[0].predicted_at || tableData[0].created_at || Date.now()).toLocaleTimeString('id-ID'))
+        }
       }
 
       if (chartDataDB) {
@@ -139,7 +150,16 @@ export default function LiveMonitoring() {
         }
         addRow({ ...p, ...btsDetail })
       })
-      .subscribe()
+      .subscribe((status) => {
+        // Tangkap status WebSocket Supabase secara real-time
+        if (status === 'SUBSCRIBED') {
+          setStreamStatus('Streaming Aktif')
+          setIsStreaming(true)
+        } else {
+          setStreamStatus(status === 'CHANNEL_ERROR' ? 'Koneksi Error' : 'Terputus')
+          setIsStreaming(false)
+        }
+      })
 
     return () => {
       supabase.removeChannel(channel)
@@ -196,10 +216,17 @@ export default function LiveMonitoring() {
       {/* Live table */}
       <div style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', marginBottom: 16 }}>
         <CardHeader title="Stream Data Parameter Seluler"
-          action={<span className="live-action-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5, fontSize: 11, color: 'var(--green)', fontWeight: 500, marginLeft: 'auto' }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--green)', display: 'inline-block', animation: 'pulse-dot 1.5s infinite' }} />
-            Memperbarui otomatis
-          </span>}
+          action={
+            <div className="live-action-fix" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, marginLeft: 'auto' }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'DM Mono, monospace' }}>
+                Last Update: <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{lastUpdate}</strong>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: isStreaming ? 'var(--green)' : 'var(--amber)', fontWeight: 600, background: isStreaming ? 'var(--green-light)' : 'var(--amber-light)', padding: '5px 10px', borderRadius: 20, transition: 'all 0.3s' }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: isStreaming ? 'var(--green)' : 'var(--amber)', display: 'inline-block', animation: isStreaming ? 'pulse-dot 1.5s infinite' : 'none' }} />
+                {streamStatus}
+              </div>
+            </div>
+          }
         />
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>

@@ -28,6 +28,8 @@ export default function LiveMonitoring() {
 
   // Fungsi tambah baris baru ke tabel stream
   const addRow = (record) => {
+    // Derive label dari is_anomaly
+    record = { ...record, label: record.is_anomaly ? 'Fake BTS' : 'Normal BTS' }
     const ts = record.predicted_at
       ? new Date(record.predicted_at).toLocaleTimeString('id-ID')
       : new Date().toLocaleTimeString('id-ID')
@@ -40,15 +42,15 @@ export default function LiveMonitoring() {
     // Perbarui waktu 'Last Update' setiap kali ada data baru yang masuk
     setLastUpdate(new Date().toLocaleTimeString('id-ID'))
 
-    if (record.label === 'Fake BTS') setAnomaly(prev => prev + 1)
+    if (record.is_anomaly === true) setAnomaly(prev => prev + 1)
 
     // Update Chart (gunakan reconstruction_error sebagai signal proxy jika rsrp tidak ada)
     const signalVal = record.rsrp ?? (record.reconstruction_error ? -Number(record.reconstruction_error) * 100 : null)
     chartLabels.current.push(ts)
     chartLabels.current.shift()
-    fakeData.current.push(record.label === 'Fake BTS' ? signalVal : null)
+    fakeData.current.push(record.is_anomaly === true ? signalVal : null)
     fakeData.current.shift()
-    realData.current.push(record.label === 'Normal BTS' ? signalVal : null)
+    realData.current.push(record.is_anomaly !== true ? signalVal : null)
     realData.current.shift()
     setChartKey(k => k + 1)
 
@@ -68,7 +70,7 @@ export default function LiveMonitoring() {
         { data: anomalyData }
       ] = await Promise.all([
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, lac, mcc, mnc, rsrp, rsrq, arfcn)')
+          .select('*, bts_readings(cell_id, enb_lat, enb_lon, imsi, operator, lac, mcc, mnc, rsrp, rsrq, arfcn)')
           .order('predicted_at', { ascending: false })
           .limit(MAX_ROWS),
 
@@ -78,15 +80,19 @@ export default function LiveMonitoring() {
           .limit(MAX_CHART_POINTS),
 
         supabase.from('predictions_log')
-          .select('id, cell_id, bts_readings(incident_status)')
-          .eq('label', 'Fake BTS')
+          .select('id, bts_readings(cell_id)')
+          .eq('is_anomaly', true)
       ])
 
       if (tableData) {
         setRows(tableData.map(r => ({
           ...r,
-          ts: new Date(r.predicted_at || r.created_at).toLocaleTimeString('id-ID'),
+          ts: new Date(r.predicted_at).toLocaleTimeString('id-ID'),
+          label: r.is_anomaly ? 'Fake BTS' : 'Normal BTS',
           // Flatten join fields
+          cell_id: r.bts_readings?.cell_id,
+          enb_lat: r.bts_readings?.enb_lat,
+          enb_lon: r.bts_readings?.enb_lon,
           imsi: r.bts_readings?.imsi,
           operator: r.bts_readings?.operator,
           lac: r.bts_readings?.lac,
@@ -100,15 +106,15 @@ export default function LiveMonitoring() {
         
         // Set 'Last Update' awal berdasarkan data terbaru dari DB
         if (tableData.length > 0) {
-          setLastUpdate(new Date(tableData[0].predicted_at || tableData[0].created_at || Date.now()).toLocaleTimeString('id-ID'))
+          setLastUpdate(new Date(tableData[0].predicted_at || Date.now()).toLocaleTimeString('id-ID'))
         }
       }
 
       if (chartDataDB) {
         const reversed = [...chartDataDB].reverse()
-        const labels = reversed.map(r => new Date(r.predicted_at || r.created_at).toLocaleTimeString('id-ID'))
-        const fData = reversed.map(r => r.label === 'Fake BTS' ? (r.bts_readings?.rsrp ?? null) : null)
-        const rData = reversed.map(r => r.label === 'Normal BTS' ? (r.bts_readings?.rsrp ?? null) : null)
+        const labels = reversed.map(r => new Date(r.predicted_at).toLocaleTimeString('id-ID'))
+        const fData = reversed.map(r => r.is_anomaly === true ? (r.bts_readings?.rsrp ?? null) : null)
+        const rData = reversed.map(r => r.is_anomaly !== true ? (r.bts_readings?.rsrp ?? null) : null)
 
         while (labels.length < MAX_CHART_POINTS) { labels.unshift(''); fData.unshift(null); rData.unshift(null); }
         chartLabels.current = labels
@@ -118,7 +124,7 @@ export default function LiveMonitoring() {
       }
 
       if (anomalyData) {
-        const activeCount = new Set(anomalyData.filter(d => d.bts_readings?.incident_status !== 'resolved').map(d => d.cell_id || d.id)).size
+        const activeCount = new Set(anomalyData.map(d => d.bts_readings?.cell_id || d.id)).size
         setAnomaly(activeCount)
       }
     }
@@ -127,10 +133,10 @@ export default function LiveMonitoring() {
     // Data rate dalam 1 menit terakhir
     const fetchRate = async () => {
       const oneMinAgo = new Date(Date.now() - 60000).toISOString()
-      const { data } = await supabase.from('predictions_log').select('cell_id').gte('predicted_at', oneMinAgo)
+      const { data } = await supabase.from('predictions_log').select('id, bts_readings(cell_id)').gte('predicted_at', oneMinAgo)
       if (data) {
         setPerMin(data.length)
-        const uniqueCells = new Set(data.map(d => d.cell_id).filter(Boolean)).size
+        const uniqueCells = new Set(data.map(d => d.bts_readings?.cell_id).filter(Boolean)).size
         setCellsCount(uniqueCells)
       }
     }

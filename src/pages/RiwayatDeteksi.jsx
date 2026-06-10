@@ -92,8 +92,8 @@ export default function RiwayatDeteksi() {
     }
 
     // Confidence: predictions_log menyimpan nilai 0-1, tampilkan sebagai %
-    const confDisplay = record.confidence != null ? `${(Number(record.confidence) * 100).toFixed(1)}%` : '0.0%'
-    const pipelineDisplay = record.pipeline_used || 'Hybrid AE + Random Forest'
+    const confDisplay = '-'
+    const pipelineDisplay = 'Autoencoder (Unsupervised)'
     const reconErr = record.reconstruction_error != null ? Number(record.reconstruction_error).toFixed(6) : '-'
     const imsiDisplay = record.unique_imsis?.length > 0 ? record.unique_imsis.join(', ') : (record.imsi || '-')
 
@@ -107,8 +107,7 @@ export default function RiwayatDeteksi() {
         ['Alarm Code', 'NE Alarm - FBDS_001'],
         ['Specific Problem', 'The NGAP associations are disconnected due to unauthorized Base Station interference.'],
         ['Alarm Severity', 'Critical / Major'],
-        ['Prediction Time', record.predicted_at ? new Date(record.predicted_at).toLocaleString('id-ID') : '-'],
-        ['Detection Time', record.created_at ? new Date(record.created_at).toLocaleString('id-ID') : '-'],
+        ['Detection Time', record.predicted_at ? new Date(record.predicted_at).toLocaleString('id-ID') : '-'],
         ['Cell ID', record.cell_id != null ? String(record.cell_id) : '-'],
         ['Operator', record.operator ? String(record.operator) : '-'],
         ['Affected Devices (IMSI)', imsiDisplay],
@@ -169,24 +168,30 @@ export default function RiwayatDeteksi() {
       // Ambil dari predictions_log (Fake BTS saja), join bts_readings untuk field teknis
       const { data } = await supabase
         .from('predictions_log')
-        .select('*, bts_readings(imsi, operator, lac, rsrp, rsrq, arfcn, mcc, mnc, incident_status)')
-        .eq('label', 'Fake BTS')
+        .select('*, bts_readings(cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, lac, rsrp, rsrq, arfcn, mcc, mnc)')
+        .eq('is_anomaly', true)
         .order('predicted_at', { ascending: false })
         .limit(1000)
 
       if (data) {
         const groupedMap = new Map()
         data.forEach(p => {
-          const key = p.cell_id || p.id
+          const key = p.bts_readings?.cell_id || p.id
           if (!groupedMap.has(key)) {
             groupedMap.set(key, {
               ...p,
+              label: p.is_anomaly ? 'Fake BTS' : 'Normal BTS',
+              cell_id: p.bts_readings?.cell_id,
+              enb_lat: p.bts_readings?.enb_lat,
+              enb_lon: p.bts_readings?.enb_lon,
+              user_lat: p.bts_readings?.user_lat,
+              user_lon: p.bts_readings?.user_lon,
               imsi: p.bts_readings?.imsi,
               operator: p.bts_readings?.operator,
               lac: p.bts_readings?.lac,
               rsrp: p.bts_readings?.rsrp,
               rsrq: p.bts_readings?.rsrq,
-              incident_status: p.bts_readings?.incident_status,
+              incident_status: 'open',
               count: 1,
               reading_ids: p.bts_reading_id ? [p.bts_reading_id] : [],
               unique_imsis: p.bts_readings?.imsi ? [p.bts_readings.imsi] : []
@@ -196,7 +201,6 @@ export default function RiwayatDeteksi() {
             existing.count += 1
             if (p.bts_reading_id && !existing.reading_ids.includes(p.bts_reading_id)) existing.reading_ids.push(p.bts_reading_id)
             if (p.bts_readings?.imsi && !existing.unique_imsis.includes(p.bts_readings.imsi)) existing.unique_imsis.push(p.bts_readings.imsi)
-            if (p.bts_readings?.incident_status !== 'resolved' && existing.incident_status === 'resolved') existing.incident_status = p.bts_readings?.incident_status
           }
         })
         setLogs(Array.from(groupedMap.values()))
@@ -207,16 +211,16 @@ export default function RiwayatDeteksi() {
     // Realtime: dengarkan predictions_log baru
     const channel = supabase.channel('riwayat-predictions')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'predictions_log' }, async payload => {
-        if (payload.new.label === 'Fake BTS') {
+        if (payload.new.is_anomaly === true) {
           // Fetch detail bts_readings
           let btsDetail = {}
           if (payload.new.bts_reading_id) {
-            const { data } = await supabase.from('bts_readings').select('imsi, operator, lac, rsrp, rsrq, incident_status').eq('id', payload.new.bts_reading_id).single()
+            const { data } = await supabase.from('bts_readings').select('cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, lac, rsrp, rsrq').eq('id', payload.new.bts_reading_id).single()
             if (data) btsDetail = data
           }
-          const enriched = { ...payload.new, ...btsDetail }
+          const enriched = { ...payload.new, ...btsDetail, label: payload.new.is_anomaly ? 'Fake BTS' : 'Normal BTS', cell_id: btsDetail.cell_id }
           setLogs(prev => {
-            const key = enriched.cell_id || enriched.id
+            const key = btsDetail.cell_id || enriched.id
             const existingIdx = prev.findIndex(l => (l.cell_id || l.id) === key)
             let newList = [...prev]
             if (existingIdx !== -1) {
@@ -231,14 +235,6 @@ export default function RiwayatDeteksi() {
             return newList
           })
         }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
-        // Update incident_status di logs jika bts_readings di-update
-        setLogs(prev => prev.map(log =>
-          (log.reading_ids || []).includes(payload.new.id) || log.bts_reading_id === payload.new.id
-            ? { ...log, incident_status: payload.new.incident_status }
-            : log
-        ))
       })
       .subscribe()
 
@@ -266,17 +262,7 @@ export default function RiwayatDeteksi() {
       localStorage.setItem('recentResolved', JSON.stringify(recentResolved.slice(0, 10)))
     }
 
-    // Update di bts_readings (sumber incident_status)
-    const idsToUpdate = targetLog?.reading_ids?.length > 0 ? targetLog.reading_ids : (targetLog?.bts_reading_id ? [targetLog.bts_reading_id] : [])
-    if (idsToUpdate.length > 0) {
-      const { error } = await supabase
-        .from('bts_readings')
-        .update({ incident_status: 'resolved' })
-        .in('id', idsToUpdate)
-
-      if (error) {
-        alert('Gagal mengupdate status: ' + error.message)
-      } else if (targetLog) {
+    if (targetLog) {
         const TELEGRAM_TOKEN = "TOKEN_DARI_BOTFATHER"
         const TELEGRAM_CHAT_ID = "-100123456789"
         const pesan = `✅ *ANCAMAN TELAH DISELESAIKAN* ✅\n\n📍 *Cell ID:* \`${targetLog.cell_id || 'Unknown'}\`\n👮 *Tindakan:* Perangkat ilegal di koordinat ${targetLog.enb_lat || '-'}, ${targetLog.enb_lon || '-'} telah ditangani. Sistem kembali aman.`
@@ -285,7 +271,6 @@ export default function RiwayatDeteksi() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: pesan, parse_mode: 'Markdown' })
         }).catch(err => console.error('Gagal kirim Telegram:', err))
-      }
     }
   }
 
@@ -295,7 +280,7 @@ export default function RiwayatDeteksi() {
     const days = parseInt(timeFilter, 10)
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - days)
-    filtered = filtered.filter(r => new Date(r.predicted_at || r.created_at) >= cutoff)
+    filtered = filtered.filter(r => new Date(r.predicted_at) >= cutoff)
   }
   if (opFilter !== 'all') {
     filtered = filtered.filter(r => (r.operator || '').toLowerCase().includes(opFilter.toLowerCase()))
@@ -331,7 +316,7 @@ export default function RiwayatDeteksi() {
               {filtered.length > 0 ? filtered.map((r, index) => {
                 const safeId  = r.id ? String(r.id) : String(index)
                 const shortId = `EVT-${safeId.split('-')[0].toUpperCase()}`
-                const dateStr = (r.predicted_at || r.created_at) ? new Date(r.predicted_at || r.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '-'
+                const dateStr = r.predicted_at ? new Date(r.predicted_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '-'
                 const locStr  = r.enb_lat && r.enb_lon ? `${Number(r.enb_lat).toFixed(4)}, ${Number(r.enb_lon).toFixed(4)}` : '-'
                 const evStatus = r.incident_status || 'Fake BTS'
                 const reconDisplay = r.reconstruction_error != null ? Number(r.reconstruction_error).toFixed(4) : '-'

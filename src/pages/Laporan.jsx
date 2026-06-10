@@ -226,7 +226,7 @@ export default function Laporan() {
       
       let query = supabase
         .from('predictions_log')
-        .select('id, created_at, predicted_at, cell_id, label, confidence, is_anomaly, reconstruction_error, pipeline_used, user_lat, user_lon, enb_lat, enb_lon, bts_reading_id, bts_readings(imsi, operator, lac, mcc, mnc, rsrp, rsrq, arfcn)')
+        .select('id, predicted_at, is_anomaly, reconstruction_error, bts_reading_id, bts_readings(*)')
         .order('predicted_at', { ascending: false })
 
       // 1. Terapkan Filter Waktu
@@ -239,8 +239,10 @@ export default function Laporan() {
 
       // 2. Terapkan Filter Label (Fake BTS / Normal BTS)
       if (!typeFilter.includes('all') && typeFilter.length > 0) {
-        const labels = typeFilter.map(f => labelMap[f] || f).filter(Boolean)
-        if (labels.length > 0) query = query.in('label', labels)
+        const hasFake = typeFilter.includes('fake_bts')
+        const hasNormal = typeFilter.includes('normal')
+        if (hasFake && !hasNormal) query = query.eq('is_anomaly', true)
+        if (hasNormal && !hasFake) query = query.eq('is_anomaly', false)
       }
 
       // 3. Terapkan Filter Spesifik per Jenis Laporan
@@ -255,17 +257,14 @@ export default function Laporan() {
       const data = rawData?.map(p => ({
         id: p.id,
         predicted_at: p.predicted_at,
-        created_at: p.created_at,
-        cell_id: p.cell_id,
-        label: p.label,
-        confidence: p.confidence != null ? (Number(p.confidence) * 100).toFixed(2) + '%' : null,
+        cell_id: p.bts_readings?.cell_id,
+        label: p.is_anomaly ? 'Fake BTS' : 'Normal BTS',
         is_anomaly: p.is_anomaly,
         reconstruction_error: p.reconstruction_error,
-        pipeline_used: p.pipeline_used,
-        enb_lat: p.enb_lat,
-        enb_lon: p.enb_lon,
-        user_lat: p.user_lat,
-        user_lon: p.user_lon,
+        enb_lat: p.bts_readings?.enb_lat,
+        enb_lon: p.bts_readings?.enb_lon,
+        user_lat: p.bts_readings?.user_lat,
+        user_lon: p.bts_readings?.user_lon,
         imsi: p.bts_readings?.imsi,
         operator: p.bts_readings?.operator,
         lac: p.bts_readings?.lac,

@@ -111,36 +111,32 @@ export default function Dashboard() {
       ] = await Promise.all([
         // Semua prediksi untuk hitung metrics (cell_id unik, fake, device)
         supabase.from('predictions_log')
-          .select('id, cell_id, label, is_anomaly, bts_reading_id, bts_readings(imsi, incident_status)'),
+          .select('id, is_anomaly, bts_reading_id, bts_readings(cell_id, imsi)'),
 
         // Ancaman (Fake BTS) aktif untuk peta
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, lac, rsrp, rsrq, incident_status)')
-          .eq('label', 'Fake BTS')
-          .not('enb_lat', 'is', null)
-          .not('enb_lon', 'is', null)
+          .select('*, bts_readings(cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, lac, rsrp, rsrq, sinr, incident_status)')
+          .eq('is_anomaly', true)
           .order('predicted_at', { ascending: false })
           .limit(50),
 
         // Data umum untuk peta (semua label)
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, lac, rsrp, rsrq, incident_status)')
-          .not('enb_lat', 'is', null)
-          .not('enb_lon', 'is', null)
+          .select('*, bts_readings(cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, lac, rsrp, rsrq, sinr, incident_status)')
           .order('predicted_at', { ascending: false })
           .limit(100),
 
-        // Data IMSI — join dari bts_readings via predictions_log
+        // Data IMSI
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, lac, rsrp, rsrq)')
+          .select('*, bts_readings(cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, rsrp, rsrq)')
           .not('bts_reading_id', 'is', null)
           .order('predicted_at', { ascending: false })
           .limit(6),
 
-        // Alert terbaru (hanya Fake BTS, kita ambil 100 data untuk bahan grouping)
+        // Alert terbaru (hanya Fake BTS)
         supabase.from('predictions_log')
-          .select('*, bts_readings(imsi, operator, rsrp, rsrq, sinr, incident_status)')
-          .eq('label', 'Fake BTS')
+          .select('*, bts_readings(cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, rsrp, rsrq, sinr, incident_status)')
+          .eq('is_anomaly', true)
           .order('predicted_at', { ascending: false })
           .limit(100)
       ])
@@ -151,15 +147,14 @@ export default function Dashboard() {
         uniqueFakeCellsRef.current.clear()
         uniqueImsiRef.current.clear()
         allPredictions.forEach(row => {
-          const targetCellId = row.cell_id || row.id
+          const targetCellId = row.bts_readings?.cell_id || row.id
           if (targetCellId) {
             uniqueCellsRef.current.add(targetCellId)
-            if (row.label === 'Fake BTS' && row.bts_readings?.incident_status !== 'resolved') {
+            if (row.is_anomaly === true) {
               uniqueFakeCellsRef.current.add(targetCellId)
             }
           }
-          // Kumpulkan IMSI/Android ID unik khusus untuk yang terkena Fake BTS
-          if (row.label === 'Fake BTS' && row.bts_readings?.imsi && row.bts_readings?.incident_status !== 'resolved') {
+          if (row.is_anomaly === true && row.bts_readings?.imsi) {
             uniqueImsiRef.current.add(row.bts_readings.imsi)
           }
         })
@@ -171,7 +166,7 @@ export default function Dashboard() {
         devices: uniqueImsiRef.current.size
       })
 
-      // [Baru] Ambil daftar device terdampak dari data ancaman
+      // Daftar device terdampak
       if (mapThreats) {
         const devicesMap = new Map()
         mapThreats.forEach(row => {
@@ -179,6 +174,11 @@ export default function Dashboard() {
             if (!devicesMap.has(row.bts_readings.imsi)) {
               devicesMap.set(row.bts_readings.imsi, {
                 ...row,
+                cell_id: row.bts_readings?.cell_id,
+                enb_lat: row.bts_readings?.enb_lat,
+                enb_lon: row.bts_readings?.enb_lon,
+                user_lat: row.bts_readings?.user_lat,
+                user_lon: row.bts_readings?.user_lon,
                 imsi: row.bts_readings.imsi,
                 operator: row.bts_readings.operator,
                 incident_status: row.bts_readings.incident_status,
@@ -187,16 +187,21 @@ export default function Dashboard() {
           }
         })
         setAffectedDevicesList(Array.from(devicesMap.values())
-          .sort((a, b) => new Date(b.predicted_at || b.created_at) - new Date(a.predicted_at || a.created_at)))
+          .sort((a, b) => new Date(b.predicted_at) - new Date(a.predicted_at)))
       }
 
-      // Gabungkan data peta (ancaman + umum)
+      // Gabungkan data peta
       if (mapThreats || mapGeneral) {
         const mergedMap = new Map()
         const normalize = (p) => ({
           ...p,
-          status: p.label === 'Fake BTS' ? 'fake_bts' : 'normal',
-          // Flatten join field dari bts_readings
+          label: p.is_anomaly === true ? 'Fake BTS' : 'Normal BTS',
+          status: p.is_anomaly === true ? 'fake_bts' : 'normal',
+          cell_id: p.bts_readings?.cell_id,
+          enb_lat: p.bts_readings?.enb_lat,
+          enb_lon: p.bts_readings?.enb_lon,
+          user_lat: p.bts_readings?.user_lat,
+          user_lon: p.bts_readings?.user_lon,
           imsi: p.bts_readings?.imsi,
           operator: p.bts_readings?.operator,
           lac: p.bts_readings?.lac,
@@ -204,35 +209,38 @@ export default function Dashboard() {
           rsrq: p.bts_readings?.rsrq,
           incident_status: p.bts_readings?.incident_status,
         })
-        if (mapGeneral) mapGeneral.forEach(b => mergedMap.set(b.cell_id || b.id, normalize(b)))
-        if (mapThreats) mapThreats.forEach(b => mergedMap.set(b.cell_id || b.id, normalize(b)))
+        if (mapGeneral) mapGeneral.forEach(b => mergedMap.set(b.bts_readings?.cell_id || b.id, normalize(b)))
+        if (mapThreats) mapThreats.forEach(b => mergedMap.set(b.bts_readings?.cell_id || b.id, normalize(b)))
         const combined = Array.from(mergedMap.values())
-        const threats = combined.filter(b => b.label === 'Fake BTS')
-        const normals = combined.filter(b => b.label !== 'Fake BTS')
+        const threats = combined.filter(b => b.is_anomaly === true)
+        const normals = combined.filter(b => b.is_anomaly !== true)
         const maxNormals = Math.max(0, 100 - threats.length)
-        setBtsList([...threats, ...normals.slice(0, maxNormals)].sort((a, b) => new Date(b.predicted_at || b.created_at || Date.now()) - new Date(a.predicted_at || a.created_at || Date.now())))
+        setBtsList([...threats, ...normals.slice(0, maxNormals)].sort((a, b) => new Date(b.predicted_at || Date.now()) - new Date(a.predicted_at || Date.now())))
       }
 
       if (imsiData) {
         setImsiList(imsiData.map(p => ({
           ...p,
+          label: p.is_anomaly === true ? 'Fake BTS' : 'Normal BTS',
+          status: p.is_anomaly === true ? 'fake_bts' : 'normal',
+          cell_id: p.bts_readings?.cell_id,
           imsi: p.bts_readings?.imsi,
           operator: p.bts_readings?.operator,
           rsrp: p.bts_readings?.rsrp,
           rsrq: p.bts_readings?.rsrq,
-          status: p.label === 'Fake BTS' ? 'fake_bts' : 'normal',
         })))
       }
 
       if (alertsData) {
         const alertMap = new Map()
         alertsData.forEach(p => {
-          // Filter agar alert yang statusnya 'resolved' tidak dimunculkan di panel Alert Terbaru
           if (p.bts_readings?.incident_status !== 'resolved') {
-            const key = p.cell_id || 'Unknown'
+            const key = p.bts_readings?.cell_id || 'Unknown'
             if (!alertMap.has(key)) {
               alertMap.set(key, {
                 ...p,
+                label: 'Fake BTS',
+                cell_id: p.bts_readings?.cell_id,
                 rsrp: p.bts_readings?.rsrp,
                 rsrq: p.bts_readings?.rsrq,
                 sinr: p.bts_readings?.sinr,
@@ -255,22 +263,35 @@ export default function Dashboard() {
       .channel('predictions-metrics')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'predictions_log' }, async payload => {
         const p = payload.new
-        const isThreat = p.label === 'Fake BTS'
+        const isThreat = p.is_anomaly === true
 
-        // Fetch detail dari bts_readings jika ada bts_reading_id
         let btsDetail = {}
         if (p.bts_reading_id) {
-          const { data } = await supabase.from('bts_readings').select('imsi, operator, lac, rsrp, rsrq, sinr, incident_status').eq('id', p.bts_reading_id).single()
+          const { data } = await supabase.from('bts_readings')
+            .select('cell_id, enb_lat, enb_lon, user_lat, user_lon, imsi, operator, lac, rsrp, rsrq, sinr, incident_status')
+            .eq('id', p.bts_reading_id).single()
           if (data) btsDetail = data
         }
 
         const enriched = {
           ...p,
-          ...btsDetail,
+          label: isThreat ? 'Fake BTS' : 'Normal BTS',
           status: isThreat ? 'fake_bts' : 'normal',
+          cell_id: btsDetail.cell_id,
+          enb_lat: btsDetail.enb_lat,
+          enb_lon: btsDetail.enb_lon,
+          user_lat: btsDetail.user_lat,
+          user_lon: btsDetail.user_lon,
+          imsi: btsDetail.imsi,
+          operator: btsDetail.operator,
+          lac: btsDetail.lac,
+          rsrp: btsDetail.rsrp,
+          rsrq: btsDetail.rsrq,
+          sinr: btsDetail.sinr,
+          incident_status: btsDetail.incident_status,
         }
 
-        const cellId = p.cell_id || p.id
+        const cellId = btsDetail.cell_id || p.id
         if (cellId && !uniqueCellsRef.current.has(cellId)) {
           uniqueCellsRef.current.add(cellId)
           setMetrics(prev => ({ ...prev, total: prev.total + 1 }))
@@ -279,14 +300,11 @@ export default function Dashboard() {
           uniqueFakeCellsRef.current.add(cellId)
           setMetrics(prev => ({ ...prev, fake: prev.fake + 1 }))
         }
-
-        // Update realtime untuk IMSI/Android ID unik
         if (isThreat && btsDetail.imsi && !uniqueImsiRef.current.has(btsDetail.imsi)) {
           uniqueImsiRef.current.add(btsDetail.imsi)
           setMetrics(prev => ({ ...prev, devices: uniqueImsiRef.current.size }))
         }
 
-        // Update realtime untuk daftar device terdampak
         if (isThreat && btsDetail.imsi) {
           setAffectedDevicesList(prev => {
             const filtered = prev.filter(d => d.imsi !== btsDetail.imsi)
@@ -294,15 +312,15 @@ export default function Dashboard() {
           })
         }
 
-        if (p.enb_lat && p.enb_lon) {
+        if (btsDetail.enb_lat && btsDetail.enb_lon) {
           setBtsList(prev => {
-            const filteredPrev = prev.filter(b => (b.cell_id || b.id) !== (p.cell_id || p.id))
+            const filteredPrev = prev.filter(b => (b.cell_id || b.id) !== (btsDetail.cell_id || p.id))
             const combined = [enriched, ...filteredPrev]
-            const threats = combined.filter(b => b.label === 'Fake BTS')
-            const normals = combined.filter(b => b.label !== 'Fake BTS')
+            const threats = combined.filter(b => b.is_anomaly === true)
+            const normals = combined.filter(b => b.is_anomaly !== true)
             const maxNormals = Math.max(0, 100 - threats.length)
             return [...threats, ...normals.slice(0, maxNormals)]
-              .sort((a, b) => new Date(b.predicted_at || b.created_at || Date.now()) - new Date(a.predicted_at || a.created_at || Date.now()))
+              .sort((a, b) => new Date(b.predicted_at || Date.now()) - new Date(a.predicted_at || Date.now()))
           })
         }
 
@@ -310,7 +328,7 @@ export default function Dashboard() {
           setImsiList(prev => [enriched, ...prev].slice(0, 6))
         }
 
-        if (isThreat && btsDetail.incident_status !== 'resolved') {
+        if (isThreat) {
           setAlertList(prev => {
             const key = enriched.cell_id || 'Unknown'
             const existingIdx = prev.findIndex(a => (a.cell_id || 'Unknown') === key)
@@ -326,26 +344,22 @@ export default function Dashboard() {
           })
         }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
-        if (payload.new.incident_status === 'resolved') fetchMetrics()
-      })
       .subscribe()
 
     return () => supabase.removeChannel(channel)
   }, [])
 
-  // Cek Status ML Model (Waktu Prediksi Terakhir) untuk badge di Peta
+  // Cek Status ML Model
   useEffect(() => {
     const checkMLStatus = async () => {
       try {
         const { data, error } = await supabase
           .from('predictions_log')
-          .select('predicted_at, created_at')
+          .select('predicted_at')
           .order('predicted_at', { ascending: false })
           .limit(1)
-        
         if (!error && data && data.length > 0) {
-          const lastTime = new Date(data[0].predicted_at || data[0].created_at).getTime()
+          const lastTime = new Date(data[0].predicted_at).getTime()
           const diffMins = (Date.now() - lastTime) / (1000 * 60)
           setIsMLActive(diffMins <= 5)
         } else {
@@ -376,17 +390,9 @@ export default function Dashboard() {
     }
   }, [mapInstance, selectedBTS]);
 
-  // Kalkulasi Threat Level
   const safeTotal = metrics.total > 0 ? metrics.total : 1
   const riskZonePct = Math.min(100, Math.round((metrics.fake / safeTotal) * 100))
   const integrityPct = 100 - riskZonePct
-  const threatsWithConf = btsList.filter(b => b.label === 'Fake BTS' && b.confidence)
-  const avgConfidence = threatsWithConf.length > 0
-    ? Math.round(threatsWithConf.reduce((sum, b) => sum + Number(b.confidence), 0) / threatsWithConf.length)
-    : 98
-  const uniqueSensors = new Set(btsList.map(b => b.sensor_id).filter(Boolean)).size
-  const TOTAL_SENSORS_DEPLOYED = 9
-  const coveragePct = uniqueSensors > 0 ? Math.min(100, Math.round((uniqueSensors / TOTAL_SENSORS_DEPLOYED) * 100)) : 88
 
   const filteredBtsList = mapFilter === 'all' ? btsList : btsList.filter(b => b.status === mapFilter)
 
@@ -456,7 +462,7 @@ export default function Dashboard() {
                   </>
                 )}
 
-                {filteredBtsList.map(bts => (
+                {filteredBtsList.filter(bts => bts.enb_lat && bts.enb_lon).map(bts => (
                   <CircleMarker
                     key={bts.id}
                     ref={(ref) => { if (ref) markerRefs.current[bts.id] = ref }}
@@ -469,10 +475,10 @@ export default function Dashboard() {
                       weight: bts.label === 'Fake BTS' ? 2.5 : 1.5,
                     }}
                     eventHandlers={{ 
-                    click: (e) => {
-                      setSelectedBTS(bts)
-                      e.target.openPopup()
-                    },
+                      click: (e) => {
+                        setSelectedBTS(bts)
+                        e.target.openPopup()
+                      },
                       popupclose: () => { if (selectedBTS?.id === bts.id) setSelectedBTS(null) }
                     }}
                   >
@@ -497,7 +503,7 @@ export default function Dashboard() {
                                 {nearestTowers.map(n => (
                                   <div key={n.id} style={{ fontSize: 10.5, display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
                                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                  🗼 {n.provider} {n.isApi ? <span style={{ color: 'var(--green)', fontSize: 9 }}>(API)</span> : <span style={{ color: 'var(--amber)', fontSize: 9 }}>(Simulasi)</span>}
+                                      🗼 {n.provider} {n.isApi ? <span style={{ color: 'var(--green)', fontSize: 9 }}>(API)</span> : <span style={{ color: 'var(--amber)', fontSize: 9 }}>(Simulasi)</span>}
                                     </span>
                                     <span style={{ color: 'var(--accent2)', fontWeight: 600 }}>{Math.round(n.distance)}m</span>
                                   </div>
@@ -510,7 +516,7 @@ export default function Dashboard() {
                     </Popup>
                   </CircleMarker>
                 ))}
-                {filteredBtsList.filter(b => b.label === 'Normal BTS').map(bts => (
+                {filteredBtsList.filter(b => b.label === 'Normal BTS' && b.enb_lat && b.enb_lon).map(bts => (
                   <Circle key={bts.id+'-cov'} center={[bts.enb_lat, bts.enb_lon]} radius={800}
                     interactive={false}
                     pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.04, weight: 0.8, dashArray: '6 4', interactive: false }} />
@@ -633,7 +639,7 @@ export default function Dashboard() {
           <CardHeader title="Alert Terbaru" icon={AlertTriangle} action={<CardAction onClick={() => navigate('/notifikasi')}>Lihat semua</CardAction>} />
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {alertList.length > 0 ? alertList.map((a, i) => {
-              const timeStr = new Date(a.predicted_at || a.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+              const timeStr = new Date(a.predicted_at || Date.now()).toLocaleString('id-ID', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
               return (
                 <AlertRow 
                   key={a.id || i} 
@@ -680,7 +686,6 @@ export default function Dashboard() {
             
             <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }} className="custom-table-scroll">
               {activeListType === 'devices' ? (
-                // Tampilan untuk daftar Device Terdampak
                 affectedDevicesList.length > 0 ? (
                   affectedDevicesList.map((device, idx) => (
                     <div key={device.id || idx}
@@ -719,9 +724,8 @@ export default function Dashboard() {
                   </div>
                 )
               ) : (
-                // Tampilan untuk daftar BTS (Total & Fake)
-                btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').length > 0 ? (
-                  btsList.filter(b => activeListType === 'total' ? true : b.label === 'Fake BTS').map((bts, idx) => (
+                btsList.filter(b => activeListType === 'total' ? true : b.is_anomaly === true).length > 0 ? (
+                  btsList.filter(b => activeListType === 'total' ? true : b.is_anomaly === true).map((bts, idx) => (
                     <div key={bts.id || idx}
                          onClick={() => {
                            setActiveListType(null)
@@ -799,7 +803,7 @@ function IMSITable({ rows }) {
       </thead>
       <tbody>
         {rows.map((r, i) => {
-          const isFake = r.label === 'Fake BTS'
+          const isFake = r.is_anomaly === true
           const badgeColor = isFake ? 'red' : 'green'
           const badgeLabel = isFake ? 'Fake BTS' : 'Normal'
           return (

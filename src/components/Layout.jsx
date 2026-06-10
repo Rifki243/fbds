@@ -131,11 +131,11 @@ export default function Layout() {
     const fetchThreats = async () => {
       const { data } = await supabase
         .from('predictions_log')
-        .select('id, cell_id, is_anomaly, bts_readings(incident_status)')
+        .select('id, is_anomaly, bts_readings(cell_id)')
         .eq('is_anomaly', true)
       if (data) {
         const activeCount = new Set(
-          data.filter(d => d.bts_readings?.incident_status !== 'resolved').map(d => d.cell_id || d.id)
+          data.map(d => d.bts_readings?.cell_id || d.id)
         ).size
         setThreatCount(activeCount)
       }
@@ -145,7 +145,7 @@ export default function Layout() {
     const fetchNotifs = async () => {
       if (window.location.pathname !== '/notifikasi') {
         const lastCheck = localStorage.getItem('lastNotifCheck') || new Date(Date.now() - 86400000).toISOString()
-        const { count } = await supabase.from('bts_readings').select('*', { count: 'exact', head: true }).in('status', ['fake_bts', 'suspect']).gt('created_at', lastCheck)
+        const { count } = await supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('is_anomaly', true).gt('predicted_at', lastCheck)
         if (count !== null) setNotifCount(count)
       }
     }
@@ -159,21 +159,12 @@ export default function Layout() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'predictions_log' }, payload => {
         if (payload.new.is_anomaly === true) {
           fetchThreats() // Hitung ulang berdasarkan Cell ID unik
-        }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
-        // Logika lencana Notifikasi
-        if (['fake_bts', 'suspect'].includes(payload.new.status)) {
           if (window.location.pathname === '/notifikasi') {
             localStorage.setItem('lastNotifCheck', new Date().toISOString())
           } else {
             setNotifCount(prev => prev + 1)
           }
         }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
-        // Hanya perbarui hitungan ancaman agar state notifCount optimistik tidak ter-reset!
-        fetchThreats()
       })
       .subscribe()
 
@@ -209,12 +200,12 @@ export default function Layout() {
       try {
         const { data, error } = await supabase
           .from('predictions_log')
-          .select('predicted_at, created_at')
+          .select('predicted_at')
           .order('predicted_at', { ascending: false })
           .limit(1)
         
         if (!error && data && data.length > 0) {
-          const lastTime = new Date(data[0].predicted_at || data[0].created_at).getTime()
+          const lastTime = new Date(data[0].predicted_at).getTime()
           const diffMins = (Date.now() - lastTime) / (1000 * 60)
           // Jika prediksi terakhir < 5 menit yang lalu, anggap ML Aktif. Jika lebih, anggap Standby.
           setIsMLActive(diffMins <= 5)

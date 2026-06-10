@@ -46,8 +46,8 @@ export default function Analitik() {
         { count: fakeCount },
         { count: normalCount }
       ] = await Promise.all([
-        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('label', 'Fake BTS'),
-        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('label', 'Normal BTS')
+        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('is_anomaly', true),
+        supabase.from('predictions_log').select('*', { count: 'exact', head: true }).eq('is_anomaly', false)
       ])
 
       setPieData(prev => ({
@@ -73,20 +73,20 @@ export default function Analitik() {
       
       const { data: logs } = await supabase
         .from('predictions_log')
-        .select('predicted_at, label')
+        .select('predicted_at, is_anomaly')
         .gte('predicted_at', thirtyDaysAgo.toISOString())
 
       if (logs) {
         logs.forEach(row => {
-          const rowDateStr = formatDate(new Date(row.predicted_at || row.created_at))
+          const rowDateStr = formatDate(new Date(row.predicted_at))
           
           // Isi array 30 Hari
           const idx30 = last30Days.findIndex(d => d.dateStr === rowDateStr)
-          if (idx30 !== -1 && row.label === 'Fake BTS') last30Days[idx30].fakeCount++
+          if (idx30 !== -1 && row.is_anomaly === true) last30Days[idx30].fakeCount++
 
           // Isi array 7 Hari
           const idx7 = last7Days.findIndex(d => d.dateStr === rowDateStr)
-          if (idx7 !== -1 && row.label === 'Fake BTS') {
+          if (idx7 !== -1 && row.is_anomaly === true) {
             last7Days[idx7].fakeCount++
           }
         })

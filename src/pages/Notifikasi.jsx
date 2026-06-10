@@ -31,27 +31,11 @@ export default function Notifikasi() {
       tag: 'KRITIS',
       tagColor: 'var(--red)',
       tagBg: 'var(--red-light)',
-      title: `Fake BTS Aktif Terdeteksi — Cell ${r.cell_id || 'Unknown'}`,
-      body: `Sistem ML (Conf: ${r.confidence || 0}%) mendeteksi Fake BTS memancarkan sinyal ${r.signal_dbm || '-'} dBm. ${r.imsi ? 'Device IMSI '+r.imsi+' terdampak.' : ''} Harap segera tindak lanjuti!`,
-      date: new Date(r.created_at).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }).replace(',', ' ·'),
-      timestamp: new Date(r.created_at).getTime()
+      title: `Fake BTS Aktif Terdeteksi — Cell ${r.cell_id || r.bts_readings?.cell_id || 'Unknown'}`,
+      body: `Sistem ML mendeteksi Fake BTS memancarkan sinyal. ${r.bts_readings?.imsi ? 'Device IMSI '+r.bts_readings.imsi+' terdampak.' : ''} Harap segera tindak lanjuti!`,
+      date: new Date(r.predicted_at || Date.now()).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }).replace(',', ' ·'),
+      timestamp: new Date(r.predicted_at || Date.now()).getTime()
     })
-
-    // 2. Notifikasi Selesai (Dibuat sebagai tambahan BARU khusus jika status resolved)
-    if (r.incident_status === 'resolved') {
-      const timeToUse = r.resolved_at || r.created_at || new Date().toISOString()
-      notifsArr.push({
-        id: `${r.id}-resolved`,
-        recordId: r.id,
-        tag: 'SELESAI',
-        tagColor: 'var(--green)',
-        tagBg: 'var(--green-light)',
-        title: `Ancaman Diselesaikan — Cell ${r.cell_id || 'Unknown'}`,
-        body: `Tim lapangan telah menandai perangkat ilegal di koordinat ${r.enb_lat || '-'}, ${r.enb_lon || '-'} sebagai "Selesai". Area kembali aman.`,
-        date: new Date(timeToUse).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }).replace(',', ' ·'),
-        timestamp: new Date(timeToUse).getTime()
-      })
-    }
 
     return notifsArr
   }
@@ -59,10 +43,10 @@ export default function Notifikasi() {
   useEffect(() => {
     const fetchNotifs = async () => {
       const { data } = await supabase
-        .from('bts_readings')
-        .select('*')
-        .eq('status', 'fake_bts')
-        .order('created_at', { ascending: false })
+        .from('predictions_log')
+        .select('*, bts_readings(cell_id, imsi)')
+        .eq('is_anomaly', true)
+        .order('predicted_at', { ascending: false })
         .limit(30)
 
       // Ambil riwayat tindakan 'Selesai' terbaru dari LocalStorage
@@ -87,27 +71,16 @@ export default function Notifikasi() {
     fetchNotifs()
 
     const channel = supabase.channel('notifikasi-logs')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bts_readings' }, payload => {
-        if (payload.new.status === 'fake_bts') {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'predictions_log' }, async payload => {
+        if (payload.new.is_anomaly === true) {
+          let btsDetail = {}
+          if (payload.new.bts_reading_id) {
+            const { data } = await supabase.from('bts_readings').select('cell_id, imsi').eq('id', payload.new.bts_reading_id).single()
+            if (data) btsDetail = data
+          }
+          const enriched = { ...payload.new, bts_readings: btsDetail, cell_id: btsDetail.cell_id }
           // Sort ulang setiap ada data baru masuk agar konsisten di atas
-          setNotifs(prev => [...getNotifsFromRecord(payload.new), ...prev].sort((a, b) => b.timestamp - a.timestamp))
-        }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bts_readings' }, payload => {
-        // Cek apakah ini adalah update 'resolved' yang baru
-        if (payload.new.incident_status === 'resolved' && payload.old.incident_status !== 'resolved') {
-          // Inject waktu saat ini sebagai waktu selesai secara realtime
-          const newResolved = { ...payload.new, resolved_at: new Date().toISOString() }
-          setNotifs(prev => {
-            const filtered = prev.filter(n => n.recordId !== payload.new.id)
-            return [...getNotifsFromRecord(newResolved), ...filtered].sort((a, b) => b.timestamp - a.timestamp)
-          })
-        } else {
-          // Jika bukan, cukup update (hapus yang lama dan buat ulang dari payload terbaru)
-          setNotifs(prev => {
-            const filtered = prev.filter(n => n.recordId !== payload.new.id)
-            return [...getNotifsFromRecord(payload.new), ...filtered].sort((a, b) => b.timestamp - a.timestamp)
-          })
+          setNotifs(prev => [...getNotifsFromRecord(enriched), ...prev].sort((a, b) => b.timestamp - a.timestamp))
         }
       })
       .subscribe()

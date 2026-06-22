@@ -404,7 +404,7 @@ export default function Dashboard() {
           <MetricCard label="Total BTS AKtif" value={metrics.total} sub="📡 Klik utk lihat semua"   color="green" icon={Radio} />
         </div>
         <div onClick={() => setActiveListType('devices')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Device Terdampak"      value={metrics.devices} sub="🔍 Klik utk lihat list" color="blue" icon={Smartphone} />
+          <MetricCard label="Device Terpengaruh"      value={metrics.devices} sub="🔍 Klik utk lihat list" color="blue" icon={Smartphone} />
         </div>
         <div onClick={() => setActiveListType('fake_bts')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
           <MetricCard label="Fake BTS Aktif"        value={metrics.fake} sub="⚠ Klik utk lihat target"  color="red"   icon={AlertTriangle} />

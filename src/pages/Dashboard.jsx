@@ -401,7 +401,7 @@ export default function Dashboard() {
       {/* Metric cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 20 }}>
         <div onClick={() => setActiveListType('total')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
-          <MetricCard label="Total BTS Terdeteksi" value={metrics.total} sub="📡 Klik utk lihat semua"   color="green" icon={Radio} />
+          <MetricCard label="Total BTS AKtif" value={metrics.total} sub="📡 Klik utk lihat semua"   color="green" icon={Radio} />
         </div>
         <div onClick={() => setActiveListType('devices')} style={{ cursor: 'pointer', transition: 'transform 0.15s', height: '100%' }} onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.03)'} onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} title="Klik untuk melihat daftar">
           <MetricCard label="Device Terdampak"      value={metrics.devices} sub="🔍 Klik utk lihat list" color="blue" icon={Smartphone} />

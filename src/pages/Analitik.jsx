@@ -13,6 +13,17 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElemen
 // Fungsi pembantu format tanggal YYYY-MM-DD untuk pencocokan yang akurat
 const formatDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
+// --- KONFIGURASI METRIK MODEL ML ---
+// Ganti nilai di bawah ini sesuai dengan hasil evaluasi model terbaru Anda.
+const MODEL_METRICS = {
+  accuracy:  { pct: 98, value: "95.2%" }, // Akurasi keseluruhan
+  precision: { pct: 98, value: "96.7%" }, // Presisi: Dari semua yang diprediksi 'Fake', berapa yang benar 'Fake'
+  recall:    { pct: 97, value: "97.0%" }, // Recall: Dari semua 'Fake' asli, berapa yang berhasil terdeteksi
+  f1_score:  { pct: 97, value: "96.8%" }, // F1 Score: Rata-rata harmonik dari Precision dan Recall
+  fpr:       { pct: 11,  value: "10.0%" },  // False Positive Rate: Persentase 'Normal' yang salah diprediksi 'Fake'
+  fnr:       { pct: 3,  value: "3.0%" },  // False Negative Rate: Persentase 'Fake' yang gagal terdeteksi (dianggap 'Normal')
+};
+
 export default function Analitik() {
   const { user } = useAuth()
   const isAdmin = user?.user_metadata?.access_role === 'admin'
@@ -166,11 +177,12 @@ export default function Analitik() {
         <div style={{ background:'var(--white)', border:'1px solid var(--border)', borderRadius:'var(--radius-lg)', overflow:'hidden' }}>
           <CardHeader title="Akurasi Model ML" />
           <div style={{ padding:'16px 18px' }}>
-            <ProgressBar label="Accuracy"       pct={95} color="green" valueLabel="98.4%" />
-            <ProgressBar label="Precision"      pct={94} color="blue"  valueLabel="98.2%" />
-            <ProgressBar label="Recall"         pct={92} color="amber" valueLabel="97.8%" />
-            <ProgressBar label="False Positive" pct={6}  color="red"   valueLabel="3.8%"  />
-            <ProgressBar label="False Negative" pct={8}  color="red"   valueLabel="4.2%"  />
+            <ProgressBar label="Accuracy"            pct={MODEL_METRICS.accuracy.pct}  color="green" valueLabel={MODEL_METRICS.accuracy.value} />
+            <ProgressBar label="Precision"           pct={MODEL_METRICS.precision.pct} color="blue"  valueLabel={MODEL_METRICS.precision.value} />
+            <ProgressBar label="Recall"              pct={MODEL_METRICS.recall.pct}    color="purple" valueLabel={MODEL_METRICS.recall.value} />
+            <ProgressBar label="F1 Score"            pct={MODEL_METRICS.f1_score.pct}  color="amber" valueLabel={MODEL_METRICS.f1_score.value} />
+            <ProgressBar label="False Positive Rate" pct={MODEL_METRICS.fpr.pct}       color="red"   valueLabel={MODEL_METRICS.fpr.value} />
+            <ProgressBar label="False Negative Rate" pct={MODEL_METRICS.fnr.pct}       color="red"   valueLabel={MODEL_METRICS.fnr.value} />
           </div>
         </div>
       </div>
